@@ -58,3 +58,22 @@ jobs:
 
       - name: Smoke-test the compiled CLI
         run: node dist/index.js --version
+
+      - name: Run compiled reports on Linux and macOS
+        if: runner.os != 'Windows'
+        run: |
+          node dist/index.js info --json
+          node dist/index.js doctor --json
+
+      - name: Read compiled reports in Windows PowerShell 5.1
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $info = node dist/index.js info --json | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $info.node.compatible) {
+            throw 'Expected a compatible runtime.'
+          }
+          $report = node dist/index.js doctor --json | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $report.checks.Count -ne 6 -or $report.summary.failed -ne 0) {
+            throw 'Expected six checks with no required failures.'
+          }
