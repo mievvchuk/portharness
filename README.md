@@ -2,12 +2,12 @@
 
 **Your AI development environment. Anywhere.**
 
-PortHarness is an independent CLI for checking the runtime and development tools on a machine.
-Run `info` to see which Node.js versions the CLI supports. Run `doctor` to find missing tools and
-get suggestions for fixing problems.
+PortHarness checks your development environment and discovers Claude Code and OpenAI Codex CLI.
+Use `agents` to see which CLIs respond to a version check. Use `agents inspect` to locate settings
+and instruction files without opening them.
 
-Phase 03 provides read-only diagnostics. Managing Claude Code and Codex environments, skills, MCP,
-backups and restoration remains planned work. The package is private and unpublished.
+Phase 04 provides read-only discovery and diagnostics. Skills, MCP, backups, export and restoration
+remain planned work. The npm package is private and unpublished.
 
 ## Run locally
 
@@ -24,33 +24,68 @@ node dist/index.js doctor
 ```
 
 Use `node dist/index.js` in place of `portharness` in the checkout. This works in Linux shells,
-macOS Terminal and Windows PowerShell 5.1. For a local executable in another directory, see
+macOS Terminal, Windows PowerShell 5.1 and PowerShell 7. For a local executable in another directory, see
 [local installation](docs/development.md#test-a-local-installation).
 
 ## Commands
 
-| Command                     | Result                                                                       |
-| --------------------------- | ---------------------------------------------------------------------------- |
-| `portharness --help`        | List commands and options. Use `doctor --help` or `info --help` for details. |
-| `portharness --version`     | Print the package version.                                                   |
-| `portharness doctor`        | Check the OS, architecture, Node.js, npm, Git and Python.                    |
-| `portharness doctor --json` | Return all six checks and counts by status.                                  |
-| `portharness info`          | Show the CLI version, OS, architecture and Node.js compatibility.            |
-| `portharness info --json`   | Return runtime details without launching external tools.                     |
+| Command                             | Result                                                                       |
+| ----------------------------------- | ---------------------------------------------------------------------------- |
+| `portharness --help`                | List commands and options. Use `doctor --help` or `info --help` for details. |
+| `portharness --version`             | Print the package version.                                                   |
+| `portharness doctor`                | Check the system, tools and both optional agents.                            |
+| `portharness doctor --json`         | Return all eight checks and counts by status.                                |
+| `portharness info`                  | Show the CLI version, OS, architecture and Node.js compatibility.            |
+| `portharness info --json`           | Return runtime details without launching external tools.                     |
+| `portharness agents`                | Summarize both agents, versions and configuration presence.                  |
+| `portharness agents --json`         | Return both summaries and counts by discovery state.                         |
+| `portharness agents inspect claude` | Locate Claude Code, settings and instructions.                               |
+| `portharness agents inspect codex`  | Locate Codex CLI, settings and instructions.                                 |
 
-Example from `portharness doctor` in a plain terminal
+### Discover agents
+
+```text
+PortHarness  0.1.0  /  Agents
+
+        Agent             Status              Version          Configuration
+[WARN]  Claude Code       Configuration only  -                Found
+[PASS]  OpenAI Codex CLI  Detected            0.172.0-alpha.2  Found
+
+1 of 2 detected  /  1 configuration only
+Run "portharness agents inspect <agent>" with claude or codex for details.
+```
+
+```sh
+portharness agents inspect claude --json
+portharness agents inspect codex --json
+portharness agents inspect codex --show-paths
+```
+
+PortHarness checks native, global npm, Homebrew and custom installations on `PATH`. It also
+recognizes WinGet installations of Claude Code. Installation methods are inferred from layout.
+A successful version check does not establish authenticity or authentication.
+
+Inspection respects `CLAUDE_CONFIG_DIR` and `CODEX_HOME`. By default, paths use placeholders
+such as `<home>` and `<project>`. Only use `--show-paths` on a private terminal. It can reveal
+usernames in both text and JSON. See [agent discovery](docs/agents.md) for the exact search
+locations, supported wrappers and privacy limitations.
+
+### Check the environment
 
 ```text
 PortHarness  0.1.0  /  Doctor
 
 [PASS]  Operating system  Linux
 [PASS]  Architecture      x86_64
-[PASS]  Node.js           24.22.3     Compatible
-[PASS]  npm               11.19.1     Available
-[PASS]  Git               2.56.1      Available
-[PASS]  Python            3.12.14     Available
+[PASS]  Node.js           24.22.3          Compatible
+[PASS]  npm               11.19.1          Available
+[PASS]  Git               2.56.1           Available
+[PASS]  Python            3.12.14          Available
+[WARN]  Claude Code       Configuration only
+        Run "portharness agents inspect claude" for details.
+[PASS]  OpenAI Codex CLI  0.172.0-alpha.2  Available
 
-6 passed  /  0 warnings  /  0 failed
+7 passed  /  1 warning  /  0 failed
 ```
 
 Set `NO_COLOR` to disable color. Redirected output uses plain ASCII. Use `--json` for scripts.
@@ -69,20 +104,20 @@ For example, `portharness info --json` produces a single object, formatted here 
 }
 ```
 
-See the [JSON examples and field reference](docs/cli.md) for both reports and how to process failures.
+See the [JSON examples and field reference](docs/cli.md) for diagnostics and how to process failures.
 
 ## Exit codes
 
-| Code | Meaning                                                        |
-| ---- | -------------------------------------------------------------- |
-| `0`  | Command completed. Optional warnings are allowed.              |
-| `1`  | A required diagnostic failed or execution failed unexpectedly. |
-| `2`  | Invalid command, option or argument.                           |
+| Code | Meaning                                                             |
+| ---- | ------------------------------------------------------------------- |
+| `0`  | Command completed. Optional warnings are allowed.                   |
+| `1`  | A required diagnostic, agent discovery operation or command failed. |
+| `2`  | Invalid command, option or argument.                                |
 
 ## Scope and safety
 
 Node.js compatibility is required by `doctor`. The OS and architecture are informational.
-npm, Git and Python are recommended. Their version checks use the local `PATH`, so run diagnostics
+npm, Git, Python and both agents are optional. Their version checks use the local `PATH`, so run diagnostics
 with trusted tool installations. Some aliases and custom wrappers cannot be detected. PortHarness
 does not install tools, change configuration, collect credentials or send telemetry.
 

@@ -13,6 +13,8 @@ npm run dev -- --help
 npm run dev -- --version
 npm run dev -- doctor
 npm run dev -- info
+npm run dev -- agents
+npm run dev -- agents inspect codex
 ```
 
 Use the compiled entry point for scripts. npm's development script prints its own heading
@@ -53,15 +55,20 @@ node dist/index.js info
 node dist/index.js info --json
 node dist/index.js doctor
 node dist/index.js doctor --json
+node dist/index.js agents
+node dist/index.js agents --json
+node dist/index.js agents inspect claude --json
+node dist/index.js agents inspect codex --json
 ```
 
 Use `npm run format` to apply formatting and `npm run test:watch` during development.
 Vitest covers the core, adapter, renderer and command handling in process. Separate CLI tests
-start Node.js with an empty search path so optional software does not affect the result.
+start Node.js with an empty or isolated search path. Agent tests use temporary homes, mock
+launchers, package metadata and controlled version processes. No real agents or accounts are required.
 Subprocess execution of the entry point does not contribute to in-process V8 coverage.
 
 GitHub Actions runs the main checks on Node.js 22, 24 and 26 on Linux, macOS and Windows.
-It runs both compiled reports and checks JSON parsing in Windows PowerShell 5.1.
+It runs compiled reports and checks JSON parsing in Windows PowerShell 5.1 and PowerShell 7.
 Coverage measurement and package inspection are local checks. Inspect the dry run for
 `dist/`, the manifest, README and license. Do not publish the package.
 

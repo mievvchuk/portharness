@@ -1,6 +1,6 @@
 # Architecture
 
-PortHarness is a strict TypeScript CLI compiled to Node.js ESM. Phase 03 adds runtime reporting
+PortHarness is a strict TypeScript CLI compiled to Node.js ESM. Phase 04 adds agent discovery to runtime reporting
 and read-only tool checks. Environment management is outside the current scope.
 
 ## Command flow
@@ -15,12 +15,16 @@ and read-only tool checks. Environment management is outside the current scope.
    from `process.platform`, the system architecture from `os.machine()` and the Node.js version
    from `process.versions.node`. The version matcher supports the manifest's current union of
    positive-major caret ranges. Revisit the matcher and its tests if the range syntax changes.
-4. `src/core/doctor.ts` classifies the runtime and calls the tool adapter through a probe function.
-   Tool checks run concurrently. The report preserves declaration order and counts each status
-   once. Only a required check can produce `failed`.
-5. `src/adapters/tools.ts` resolves a fixed set of version commands, handles subprocess failures
-   and returns a numeric version or a bounded error category.
-6. `src/ui/terminal.ts` renders the wordmark, aligned rows, resolutions and totals with Chalk.
+4. `src/core/agents.ts` defines the typed registry, report shapes and overview. Each adapter
+   declares supported version syntax, package names, entry points and known filenames.
+   `src/adapters/agents.ts` checks metadata and formats portable paths. Its executable resolver
+   in `src/adapters/agent-executable.ts` checks launcher and npm layouts.
+5. `src/core/doctor.ts` collects the three tool results and both agent reports concurrently.
+   One discovery per agent supplies both status and version. Only a required check can produce
+   `failed`. `info` remains independent of discovery.
+6. `src/adapters/paths.ts` and `src/adapters/version.ts` share path checks and process limits
+   between the system tool adapter and agent discovery. Each command builds a fresh report.
+7. `src/ui/terminal.ts` renders the wordmark, aligned rows, resolutions and totals with Chalk.
    Color depends on terminal capabilities and `NO_COLOR`. A UTF-8 locale or Windows Terminal
    enables Unicode indicators on interactive terminals. Redirected output, CI and dumb terminals
    use ASCII. JSON serialization bypasses all terminal rendering.
@@ -40,7 +44,7 @@ on version 22 to avoid relying on newer APIs. Tools are pinned in the committed 
 ## Process and data boundaries
 
 - Only the installed tools on a trusted search path should be used. The adapter skips relative
-  and empty entries, the working directory, local `node_modules/.bin` directories and Windows
+  and empty entries, the project tree, local `node_modules/.bin` directories and Windows
   Store aliases in `WindowsApps`. It never accepts an executable or command string from CLI arguments.
 - On Unix the candidates are `npm`, `git`, `python3` and `python`. Windows checks `npm.exe`,
   `git.exe`, `python.exe`, `python3.exe` and `py.exe`. For a standard Windows `npm.cmd` installation,
@@ -49,8 +53,8 @@ on version 22 to avoid relying on newer APIs. Tools are pinned in the committed 
   limit per output stream. Probes run from the filesystem root with a restricted environment.
   npm runs offline with update notifications and logging disabled and its user config redirected
   to the null device.
-- Only recognized version strings enter reports. The adapter discards raw output, paths and
-  exception details. PortHarness does not scan personal files, transmit data, write configuration
+- Only recognized version strings enter reports. The adapter discards raw output and
+  exception details. [Agent discovery](agents.md) redacts paths by default. PortHarness does not scan personal files, transmit data, write configuration
   or attempt to repair the environment.
 
 ## References

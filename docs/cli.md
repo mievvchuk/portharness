@@ -3,10 +3,13 @@
 Use `portharness --help` for the command list and `portharness --version` for the package version.
 The checkout equivalent of `portharness` is `node dist/index.js` after a build.
 
-Both `info` and `doctor` accept `--json` after the command name. They take no positional arguments.
+`info` and `doctor` accept `--json` after the command name. They take no positional arguments.
 A completed JSON report is a single UTF-8 object followed by a newline on stdout. The examples
 below are formatted for readability. Use field names and status values for automation. Display
 names, messages and resolutions are intended for people and may change.
+
+For `agents` and `agents inspect`, see the [discovery states, metadata and JSON examples](agents.md).
+Both forms support `--json`. Only `inspect` supports `--show-paths`.
 
 ## Runtime information
 
@@ -34,9 +37,9 @@ the running release matches the package's `engines.node` range. It does not asse
 
 ## System diagnostics
 
-`portharness doctor` prints six aligned checks, suggested fixes where needed and a summary.
+`portharness doctor` prints eight aligned checks, suggested fixes where needed and a summary.
 `portharness doctor --json` returns the package `version`, a `checks` array and a `summary`
-object. Here Python is missing from the search path. The command exits with code 0.
+object. This example found a project instruction file but no Claude Code launcher. The command exits with code 0.
 
 ```json
 {
@@ -84,40 +87,58 @@ object. Here Python is missing from the search path. The command exits with code
       "id": "python",
       "name": "Python",
       "category": "recommended",
+      "status": "passed",
+      "version": "3.12.14",
+      "message": "Available"
+    },
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "category": "recommended",
       "status": "warning",
-      "message": "Not found on PATH",
-      "resolution": "Install Python or add it to PATH."
+      "message": "Configuration only",
+      "resolution": "Run \"portharness agents inspect claude\" for details."
+    },
+    {
+      "id": "codex",
+      "name": "OpenAI Codex CLI",
+      "category": "recommended",
+      "status": "passed",
+      "version": "0.172.0-alpha.2",
+      "message": "Available"
     }
   ],
   "summary": {
-    "passed": 5,
+    "passed": 7,
     "warning": 1,
     "failed": 0
   }
 }
 ```
 
-| Check field  | Type and meaning                                                                                         |
-| ------------ | -------------------------------------------------------------------------------------------------------- |
-| `id`         | Stable identifier. The current order is `os`, `architecture`, `node`, `npm`, `git`, `python`.            |
-| `name`       | Display string.                                                                                          |
-| `category`   | `informational`, `required` or `recommended`.                                                            |
-| `status`     | `passed`, `warning` or `failed`.                                                                         |
-| `version`    | Optional string with the detected numeric version. Omitted for unversioned checks and unavailable tools. |
-| `message`    | Result string, including the detected value for the OS and architecture.                                 |
-| `resolution` | Suggested action string for warnings and failures. Omitted on success.                                   |
+| Check field  | Type and meaning                                                                                                 |
+| ------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `id`         | Stable identifier. The current order is `os`, `architecture`, `node`, `npm`, `git`, `python`, `claude`, `codex`. |
+| `name`       | Display string.                                                                                                  |
+| `category`   | `informational`, `required` or `recommended`.                                                                    |
+| `status`     | `passed`, `warning` or `failed`.                                                                                 |
+| `version`    | Optional string with the detected version. Omitted for unversioned checks and unavailable tools.                 |
+| `message`    | Result string, including the detected value for the OS and architecture.                                         |
+| `resolution` | Suggested action string for warnings and failures. Omitted on success.                                           |
 
 Each summary field is an integer count of checks with the matching status. OS and architecture
 are informational. Node.js is required. An incompatible version produces a failed check and a
 suggested range. Missing, inaccessible, unresponsive or unrecognized recommended tools produce
-warnings. Use `id` for lookups and tolerate new fields and checks in future versions.
+warnings. The recommended checks `claude` and `codex` reuse the discovery reports. Only
+`detected` maps to `passed`. Every other state maps to a warning with an inspection hint.
+Use `id` for lookups and tolerate new fields and checks in future versions.
 
 ## Exit codes and streams
 
 | Code | Behavior                                                                                                                   |
 | ---- | -------------------------------------------------------------------------------------------------------------------------- |
 | `0`  | Success, including a doctor report with warnings. An `info` report can describe an incompatible runtime and still succeed. |
-| `1`  | A required check failed, or an unexpected error prevented completion.                                                      |
+| `1`  | A required check failed, an agent command reported a discovery error, or execution failed unexpectedly.                    |
 | `2`  | Invalid usage. Read stderr for a usage hint.                                                                               |
 
 A required failure still produces the full doctor report on stdout. Errors that prevent a
@@ -138,8 +159,8 @@ if ($code -ne 0) { exit $code }
 - Very old Node.js releases may fail to load the CLI or its dependencies before checks can run.
   Current validation targets Linux, macOS and Windows. Other systems use Node.js platform names.
 - Tool detection checks version responses only. It does not test project configuration or tool
-  features. Version strings are normalized to numeric triples. Nonstandard output can cause a warning.
+  features. Agent versions can include a prerelease suffix. Nonstandard output can cause a warning.
 - Shell-only aliases, nonstandard Windows shims and Store launchers may be skipped. Each executable
   has three seconds to respond. Use a trusted `PATH` as described in the [architecture](architecture.md).
-- Diagnostics are read-only. Automatic repairs, agent detection, environment management and
+- Diagnostics are read-only. Automatic repairs, environment management and
   backups are outside this phase.
