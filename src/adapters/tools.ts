@@ -1,33 +1,17 @@
-import { execFile } from 'node:child_process';
-import { accessSync, constants, statSync } from 'node:fs';
-import { devNull } from 'node:os';
+import { accessSync, constants, realpathSync, statSync } from 'node:fs';
 import { posix, win32 } from 'node:path';
-import { promisify } from 'node:util';
 import type { ProbeResult, Tool } from '../core/doctor.js';
+import { packageEntry } from './npm-entry.js';
+import { excluded, projectRoot, safeDirectories, searchDirectories } from './paths.js';
+import { failure, probeVersion } from './version.js';
 
-const execute = promisify(execFile);
+const npmLayout = { id: 'npm', packageName: 'npm', entries: ['bin/npm-cli.js'] };
+
 const versions = {
   npm: /^(\d+\.\d+\.\d+)$/,
   git: /^git version (\d+\.\d+\.\d+)(?:\.windows\.\d+| \(Apple Git-\d+\))?$/,
   python: /^Python (\d+\.\d+\.\d+)$/,
 };
-
-export function searchDirectories(path: string, platform: NodeJS.Platform, cwd: string) {
-  const windows = platform === 'win32';
-  const paths = windows ? win32 : posix;
-  const normalize = (dir: string) => (windows ? dir.toLowerCase() : dir);
-  return path
-    .split(paths.delimiter)
-    .map((dir) => (windows ? dir.replace(/^"(.*)"$/, '$1') : dir))
-    .filter((dir) => (windows ? /^[A-Za-z]:[\\/]/.test(dir) : paths.isAbsolute(dir)))
-    .map((dir) => paths.resolve(dir))
-    .filter(
-      (dir) =>
-        normalize(dir) !== normalize(cwd) &&
-        !/[\\/]node_modules[\\/]\.bin$/i.test(dir) &&
-        !(windows && /[\\/]WindowsApps$/i.test(dir)),
-    );
-}
 
 export function* candidates(tool: Tool, platform: NodeJS.Platform, directories: string[]) {
   const windows = platform === 'win32';
@@ -43,59 +27,42 @@ export function* candidates(tool: Tool, platform: NodeJS.Platform, directories: 
   }
 }
 
-function failure(error: NodeJS.ErrnoException & { killed?: boolean }): ProbeResult {
-  if (error.killed || error.code === 'ETIMEDOUT') return { error: 'timeout' };
-  if (error.code === 'EACCES' || error.code === 'EPERM') return { error: 'denied' };
-  if (error.code === 'ENOENT') return { error: 'missing' };
-  return { error: 'failed' };
-}
-
 export async function probeTool(tool: Tool): Promise<ProbeResult> {
-  const directories = searchDirectories(process.env.PATH ?? '', process.platform, process.cwd());
+  const project = projectRoot(process.cwd());
+  const directories = safeDirectories(
+    searchDirectories(process.env.PATH ?? '', process.platform, project),
+    project,
+  );
   let result: ProbeResult = { error: 'missing' };
   for (const candidate of candidates(tool, process.platform, directories)) {
     // Treat npm.cmd as a location marker only. Never launch a command interpreter.
     const script = candidate.endsWith('.cmd');
-    const file = script
-      ? win32.join(win32.dirname(candidate), 'node_modules/npm/bin/npm-cli.js')
-      : candidate;
+    let file = candidate;
     try {
       if (!statSync(candidate, { throwIfNoEntry: false })?.isFile()) continue;
-      if (script && !statSync(file, { throwIfNoEntry: false })?.isFile()) continue;
+      if (excluded(realpathSync(candidate), project, process.platform)) continue;
+      if (script) {
+        const entry = packageEntry(
+          npmLayout,
+          win32.join(win32.dirname(candidate), 'node_modules/npm'),
+          project,
+        );
+        if (!entry) continue;
+        file = entry;
+      }
       accessSync(file, script ? constants.R_OK : constants.X_OK);
     } catch (error) {
       result = failure(error as NodeJS.ErrnoException);
       continue;
     }
 
-    try {
-      const { stdout, stderr } = await execute(
-        script ? process.execPath : file,
-        script ? [file, '--version'] : ['--version'],
-        {
-          shell: false,
-          windowsHide: true,
-          timeout: 3000,
-          killSignal: 'SIGKILL',
-          maxBuffer: 4096,
-          cwd: process.platform === 'win32' ? win32.parse(process.execPath).root : '/',
-          env: {
-            PATH: directories.join(process.platform === 'win32' ? ';' : ':'),
-            SystemRoot: process.env.SystemRoot,
-            npm_config_userconfig: devNull,
-            npm_config_offline: 'true',
-            npm_config_update_notifier: 'false',
-            npm_config_logs_max: '0',
-          },
-        },
-      );
-      // Older Python versions print to stderr. Never forward raw tool output.
-      const output = stdout.trim() || (tool === 'python' ? stderr.trim() : '');
-      const version = versions[tool].exec(output)?.[1];
-      return version ? { version } : { error: 'invalid' };
-    } catch (error) {
-      return failure(error as NodeJS.ErrnoException);
-    }
+    return probeVersion({
+      file,
+      directories,
+      nodeScript: script,
+      pattern: versions[tool],
+      acceptStderr: tool === 'python',
+    });
   }
   return result;
 }

@@ -1,5 +1,10 @@
+import { devNull } from 'node:os';
+import { dirname } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { candidates, probeTool, searchDirectories } from '../src/adapters/tools.js';
+import { candidates, probeTool } from '../src/adapters/tools.js';
+import { searchDirectories } from '../src/adapters/paths.js';
+import { probeVersion } from '../src/adapters/version.js';
+import { agents } from '../src/core/agents.js';
 
 const { execute, stat, access } = vi.hoisted(() => ({
   execute: vi.fn(),
@@ -10,6 +15,9 @@ const { execute, stat, access } = vi.hoisted(() => ({
 vi.mock('node:fs', async (original) => ({
   ...(await original<typeof import('node:fs')>()),
   statSync: stat,
+  lstatSync: stat,
+  readFileSync: () => JSON.stringify({ name: 'npm', bin: { npm: 'bin/npm-cli.js' } }),
+  realpathSync: (path: string) => path,
   accessSync: access,
 }));
 
@@ -118,6 +126,42 @@ describe('read-only version probes', () => {
       stderr: 'secret',
     });
     expect(await probeTool('git')).toEqual({ error: 'invalid' });
+  });
+
+  it.each([
+    [agents[0], '2.0.1 (Claude Code)', '2.0.1'],
+    [agents[1], 'codex-cli 0.172.0-alpha.2', '0.172.0-alpha.2'],
+    [agents[1], 'codex-cli 0.95.0', '0.95.0'],
+  ] as const)('isolates the agent version process for %s', async (agent, stdout, version) => {
+    vi.stubEnv('TEST_SECRET', 'private-value');
+    vi.stubEnv('CLAUDE_CONFIG_DIR', 'private-path');
+    vi.stubEnv('CODEX_HOME', 'private-path');
+    execute.mockResolvedValue({ stdout, stderr: 'private-value' });
+    const result = await probeVersion({
+      file: '/external/agent',
+      pattern: agent.versionPattern,
+      directories: [dirname(process.execPath)],
+      nodeScript: false,
+      agent: true,
+    });
+    expect(result).toEqual({ version });
+    const options = execute.mock.calls[0]?.[2];
+    expect(options).toMatchObject({
+      timeout: 3000,
+      maxBuffer: 4096,
+      shell: false,
+      windowsHide: true,
+      env: {
+        HOME: devNull,
+        USERPROFILE: devNull,
+        CODEX_HOME: devNull,
+        CLAUDE_CONFIG_DIR: devNull,
+        DISABLE_UPDATES: '1',
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+        DO_NOT_TRACK: '1',
+      },
+    });
+    expect(JSON.stringify(options.env)).not.toContain('private-');
   });
 
   it('does not mistake a diagnostic on stderr for a Git version', async () => {
