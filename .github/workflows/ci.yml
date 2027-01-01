@@ -50,6 +50,9 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: Smoke-test the development script
+        run: npm run dev -- --version
+
       - name: Compile
         run: npm run build
 
