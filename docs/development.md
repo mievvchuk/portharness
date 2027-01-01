@@ -1,44 +1,69 @@
 # Development workflow
 
-Install a compatible Node.js LTS release and npm, then clone the repository:
+## Set up the checkout
+
+Install npm and a supported Node.js release. The supported lines are 22.x from 22.13.0, 24.x
+and 26.x. Node.js 24 LTS is the recommended baseline.
 
 ```sh
 git clone https://github.com/mievvchuk/portharness.git
 cd portharness
 npm ci
-```
-
-Run the CLI directly in development:
-
-```sh
 npm run dev -- --help
 npm run dev -- --version
+npm run dev -- doctor
+npm run dev -- info
 ```
 
-The only supported CLI behavior in this phase is help and version reporting.
+Use the compiled entry point for scripts. npm's development script prints its own heading
+unless run with `npm run --silent dev -- doctor --json`.
+
+## Test a local installation
+
+Build with `npm run build` in the checkout. To try the npm executable without publishing or
+installing globally, use a new sibling directory.
+
+```sh
+cd ..
+mkdir portharness-demo
+cd portharness-demo
+npm install --no-save --install-links ../portharness
+```
+
+Run `./node_modules/.bin/portharness --version` on Linux or macOS. In Windows PowerShell 5.1,
+run `.\node_modules\.bin\portharness.cmd --version`. The installation is a copy of the build.
+Use `node dist/index.js` from the checkout to test subsequent builds.
 
 ## Checks
 
-Run the same commands used in continuous integration before committing:
+Run from the repository root before committing.
 
 ```sh
 npm ci
-npm run format:check
+npm run build
 npm run lint
+npm run format:check
 npm run typecheck
 npm test
-npm run build
+npm run test:coverage
+npm pack --dry-run
+node dist/index.js --help
 node dist/index.js --version
+node dist/index.js info
+node dist/index.js info --json
+node dist/index.js doctor
+node dist/index.js doctor --json
 ```
 
-Use `npm run format` to apply formatting, `npm run test:watch` during development, and
-`npm run test:coverage` to inspect V8 coverage. Coverage is for the code executed inside Vitest;
-the separate spawned CLI smoke checks may not contribute to those percentages.
+Use `npm run format` to apply formatting and `npm run test:watch` during development.
+Vitest covers the core, adapter, renderer and command handling in process. Separate CLI tests
+start Node.js with an empty search path so optional software does not affect the result.
+Subprocess execution of the entry point does not contribute to in-process V8 coverage.
 
-The CI workflow tests Node.js 22, 24 and 26 on Linux, macOS and Windows. Scripts rely on npm and
-native Node.js entry points rather than Bash-specific commands, so the same commands work in
-Windows PowerShell 5.1.
+GitHub Actions runs the main checks on Node.js 22, 24 and 26 on Linux, macOS and Windows.
+It runs both compiled reports and checks JSON parsing in Windows PowerShell 5.1.
+Coverage measurement and package inspection are local checks. Inspect the dry run for
+`dist/`, the manifest, README and license. Do not publish the package.
 
-Use small, meaningful Conventional Commits. Review diffs and do not commit build output, dependency
-directories, local credentials or test coverage. Keep the npm package private until an explicitly
-authorized release.
+Review diffs and use Conventional Commits. Keep dependencies, build output, local credentials
+and coverage out of version control. See the [CLI contract](cli.md) and [architecture](architecture.md).

@@ -1,46 +1,57 @@
 # Architecture
 
-PortHarness is an ESM, strict TypeScript CLI for reproducible AI development environments. The
-initialization phase establishes build and test tooling only; no environment-management operations
-are implemented.
+PortHarness is a strict TypeScript CLI compiled to Node.js ESM. Phase 03 adds runtime reporting
+and read-only tool checks. Environment management is outside the current scope.
 
-## Runtime and boundaries
+## Command flow
 
-- **Runtime:** Node.js 22.13 or a supported Node.js 24/26 LTS release, with npm. Node.js 24 LTS is the
-  recommended development baseline.
-- **Entry point:** `src/index.ts` loads the package version and starts the Commander CLI.
-- **Commands:** `src/commands/program.ts` creates the CLI and its built-in help/version options.
-  Future commands should delegate business logic to the core rather than implement it.
-- **Core:** `src/core/` is reserved for runtime-independent environment-management logic.
-- **Adapters:** `src/adapters/` is reserved for Claude Code and Codex integrations.
-- **Utilities:** `src/utils/` is reserved for genuinely shared, platform-aware helpers.
-- **Tests:** `tests/` contains a small CLI smoke test suite; it checks both program configuration and
-  execution of the TypeScript entry point.
-- **Documentation:** `docs/` contains architecture and development conventions.
+1. `src/index.ts` passes user arguments to `runCli` and assigns the returned exit code. Returning
+   normally lets Node.js flush both output streams.
+2. `src/commands/program.ts` registers Commander commands, translates usage errors into exit
+   code 2 and selects JSON or terminal output. Raw arguments and exception details stay out of
+   diagnostics. Help and version requests finish before any probe runs.
+3. `src/core/runtime.ts` reads the package manifest relative to the module, independently of the
+   working directory. Both source and compiled modules share the same layout. It gets the OS
+   from `process.platform`, the system architecture from `os.machine()` and the Node.js version
+   from `process.versions.node`. The version matcher supports the manifest's current union of
+   positive-major caret ranges. Revisit the matcher and its tests if the range syntax changes.
+4. `src/core/doctor.ts` classifies the runtime and calls the tool adapter through a probe function.
+   Tool checks run concurrently. The report preserves declaration order and counts each status
+   once. Only a required check can produce `failed`.
+5. `src/adapters/tools.ts` resolves a fixed set of version commands, handles subprocess failures
+   and returns a numeric version or a bounded error category.
+6. `src/ui/terminal.ts` renders the wordmark, aligned rows, resolutions and totals with Chalk.
+   Color depends on terminal capabilities and `NO_COLOR`. A UTF-8 locale or Windows Terminal
+   enables Unicode indicators on interactive terminals. Redirected output, CI and dumb terminals
+   use ASCII. JSON serialization bypasses all terminal rendering.
 
-Reserved directories are tracked with empty `.gitkeep` files rather than placeholder TypeScript
-modules. Introduce interfaces only when a real need arises. Keep filesystem operations, paths and
-process execution portable using native Node.js APIs and avoid shell-specific assumptions.
+See the [CLI contract](cli.md) for examples, fields, limitations and exit semantics.
 
-## Build and dependency choices
+## Build and dependencies
 
-TypeScript uses NodeNext module resolution and ESM imports with emitted `.js` extensions.
-`tsconfig.json` type-checks the source and tests; `tsconfig.build.json` emits only source into
-`dist/`, including source maps. The public package name is prepared but the package is marked
-private to prevent accidental publication.
+NodeNext resolution and explicit `.js` import extensions work in development and compiled output.
+`tsconfig.json` checks source and tests. `tsconfig.build.json` emits only source modules and maps
+into `dist/`. The npm executable points at `dist/index.js`. The package remains private.
 
 Commander and Chalk are the only runtime dependencies. TypeScript 6.0.3 is used because the
-installed typescript-eslint release supports TypeScript versions below 6.1.0; the newer TypeScript
-7 release is not a compatible replacement for its parser. The Node types are kept on version 22
-to avoid relying on newer APIs. Other tools are pinned to compatible stable versions and a
-committed npm lockfile.
+installed typescript-eslint release supports TypeScript versions below 6.1.0. The Node types stay
+on version 22 to avoid relying on newer APIs. Tools are pinned in the committed npm lockfile.
 
-## Security boundaries
+## Process and data boundaries
 
-Do not read, export, store or print credentials, private configuration or session history. Future
-operations that affect existing files must be explicit and safe by default. Do not add
-telemetry, shell-command execution from untrusted inputs, or implicit network requests to the CLI.
-The initial CLI only reads its own manifest to report the version.
+- Only the installed tools on a trusted search path should be used. The adapter skips relative
+  and empty entries, the working directory, local `node_modules/.bin` directories and Windows
+  Store aliases in `WindowsApps`. It never accepts an executable or command string from CLI arguments.
+- On Unix the candidates are `npm`, `git`, `python3` and `python`. Windows checks `npm.exe`,
+  `git.exe`, `python.exe`, `python3.exe` and `py.exe`. For a standard Windows `npm.cmd` installation,
+  Node.js runs the adjacent `node_modules/npm/bin/npm-cli.js` directly. No batch file is executed.
+- `execFile` uses absolute paths, fixed arguments, no shell, a three-second timeout and a 4 KiB
+  limit per output stream. Probes run from the filesystem root with a restricted environment.
+  npm runs offline with update notifications and logging disabled and its user config redirected
+  to the null device.
+- Only recognized version strings enter reports. The adapter discards raw output, paths and
+  exception details. PortHarness does not scan personal files, transmit data, write configuration
+  or attempt to repair the environment.
 
 ## References
 
