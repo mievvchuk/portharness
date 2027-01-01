@@ -1,14 +1,93 @@
-import chalk from 'chalk';
-import { Command } from 'commander';
+import { Command, CommanderError } from 'commander';
+import { probeTool } from '../adapters/tools.js';
+import { diagnose } from '../core/doctor.js';
+import { readManifest, runtimeInfo, type Manifest } from '../core/runtime.js';
+import { createTerminal } from '../ui/terminal.js';
 
-export function createProgram(version: string): Command {
+export function createProgram(manifest: Manifest, report: (text: string, status: number) => void) {
+  const terminal = createTerminal();
   const program = new Command()
     .name('portharness')
-    .description(chalk.bold('Your AI development environment. Anywhere.'))
-    .version(version);
+    .description('Your AI development environment. Anywhere.')
+    .version(manifest.version)
+    .addHelpText('beforeAll', terminal.wordmark + '\n')
+    .helpCommand(false)
+    .enablePositionalOptions()
+    .exitOverride()
+    // Commander includes raw argument values in errors. Print safe usage hints in runCli.
+    .configureOutput({ outputError: () => undefined });
 
-  // The initialization phase intentionally has no environment-management commands.
-  program.action(() => program.outputHelp());
+  program
+    .command('doctor')
+    .description('Check the runtime and recommended development tools')
+    .option('--json', 'Print a machine-readable JSON report')
+    .action(async ({ json }: { json?: boolean }) => {
+      const result = await diagnose(runtimeInfo(manifest), probeTool);
+      report(
+        json ? JSON.stringify(result) : terminal.doctor(result),
+        result.summary.failed ? 1 : 0,
+      );
+    });
+
+  program
+    .command('info')
+    .description('Show the PortHarness version and runtime compatibility')
+    .option('--json', 'Print machine-readable JSON')
+    .action(({ json }: { json?: boolean }) => {
+      const info = runtimeInfo(manifest);
+      report(json ? JSON.stringify(info) : terminal.info(info), 0);
+    });
 
   return program;
+}
+
+const usageErrors = new Map([
+  ['commander.unknownCommand', 'Unknown command. Choose "doctor" or "info".'],
+  ['commander.unknownOption', 'Unknown option. Use --json only after "doctor" or "info".'],
+  ['commander.excessArguments', 'Too many arguments. Both commands accept only options.'],
+  ['cli.version', 'Use "portharness --version" on its own.'],
+  ['cli.help', 'Use --help alone or immediately after a command.'],
+]);
+
+// Commander processes help and version before validating the remaining arguments.
+function validateDisplayOptions(program: Command, args: string[]) {
+  if (args.some((arg) => arg.startsWith('-V') || arg === '--version')) {
+    if (args.length !== 1 || (args[0] !== '-V' && args[0] !== '--version')) {
+      program.error('Invalid version request', { code: 'cli.version' });
+    }
+  }
+  const help = args.findIndex((arg) => arg === '--help' || arg === '-h');
+  if (help !== -1 && args.length > 1) {
+    if (
+      args.length !== 2 ||
+      help !== 1 ||
+      !program.commands.some((cmd) => cmd.name() === args[0])
+    ) {
+      program.error('Invalid help request', { code: 'cli.help' });
+    }
+  }
+}
+
+export async function runCli(args: string[]): Promise<number> {
+  try {
+    let status = 0;
+    const program = createProgram(readManifest(), (text, code) => {
+      process.stdout.write(text + '\n');
+      status = code;
+    });
+    validateDisplayOptions(program, args);
+    await program.parseAsync(args.length ? args : ['--help'], { from: 'user' });
+    return status;
+  } catch (error) {
+    if (error instanceof CommanderError) {
+      if (error.exitCode === 0) return 0;
+      const message = usageErrors.get(error.code) ?? 'Invalid usage.';
+      process.stderr.write(`Error: ${message} Run "portharness --help" for usage.\n`);
+      return 2;
+    }
+    process.stderr.write(
+      'Error: PortHarness could not complete the command. Check the installation and Node.js version.\n',
+    );
+    return 1;
+  }
 }

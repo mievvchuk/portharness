@@ -1,9 +1,13 @@
 #!/usr/bin/env node
-import { readFileSync } from 'node:fs';
-import { createProgram } from './commands/program.js';
+import { runCli } from './commands/program.js';
 
-const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
-  version: string;
-};
+process.stderr.on('error', () => {
+  process.exitCode = 1;
+});
+process.stdout.on('error', () => {
+  process.exitCode = 1;
+  process.stderr.write('Error: Could not write command output. Check the destination.\n');
+});
 
-createProgram(manifest.version).parse(process.argv);
+const status = await runCli(process.argv.slice(2));
+process.exitCode ??= status;
