@@ -1,3 +1,4 @@
+import { statusLabels, type AgentId, type AgentSummary } from './agents.js';
 import type { RuntimeInfo } from './runtime.js';
 
 const tools = { npm: 'npm', git: 'Git', python: 'Python' } as const;
@@ -6,7 +7,7 @@ export type ProbeResult =
   { version: string } | { error: 'missing' | 'denied' | 'timeout' | 'invalid' | 'failed' };
 
 export interface Check {
-  id: 'os' | 'architecture' | 'node' | Tool;
+  id: 'os' | 'architecture' | 'node' | Tool | AgentId;
   name: string;
   category: 'required' | 'recommended' | 'informational';
   status: 'passed' | 'warning' | 'failed';
@@ -33,7 +34,28 @@ function toolCheck(id: Tool, result: ProbeResult): Check {
   return { ...base, status: 'warning', message, resolution };
 }
 
-export async function diagnose(info: RuntimeInfo, probe: (id: Tool) => Promise<ProbeResult>) {
+function agentCheck(agent: AgentSummary): Check {
+  const base = { id: agent.id, name: agent.name, category: 'recommended' } as const;
+  if (agent.status === 'detected' && agent.version) {
+    return { ...base, status: 'passed', version: agent.version, message: 'Available' };
+  }
+  return {
+    ...base,
+    status: 'warning',
+    message: statusLabels[agent.status],
+    resolution: `Run "portharness agents inspect ${agent.id}" for details.`,
+  };
+}
+
+export async function diagnose(
+  info: RuntimeInfo,
+  probe: (id: Tool) => Promise<ProbeResult>,
+  discover: () => Promise<AgentSummary[]>,
+) {
+  const [toolChecks, reports] = await Promise.all([
+    Promise.all((Object.keys(tools) as Tool[]).map(async (id) => toolCheck(id, await probe(id)))),
+    discover(),
+  ]);
   const { node } = info;
   const checks: Check[] = [
     {
@@ -63,9 +85,8 @@ export async function diagnose(info: RuntimeInfo, probe: (id: Tool) => Promise<P
             resolution: `Use a Node.js version matching ${node.required}.`,
           }),
     },
-    ...(await Promise.all(
-      (Object.keys(tools) as Tool[]).map(async (id) => toolCheck(id, await probe(id))),
-    )),
+    ...toolChecks,
+    ...reports.map(agentCheck),
   ];
 
   const summary = { passed: 0, warning: 0, failed: 0 };

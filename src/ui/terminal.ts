@@ -1,5 +1,12 @@
 import chalk, { Chalk } from 'chalk';
 import type { DoctorReport, Check } from '../core/doctor.js';
+import {
+  statusLabels,
+  type AgentOverview,
+  type AgentReport,
+  type AgentStatus,
+  type Location,
+} from '../core/agents.js';
 import type { RuntimeInfo } from '../core/runtime.js';
 
 export function createTerminal(
@@ -50,17 +57,20 @@ export function createTerminal(
     ].join('\n');
   }
 
-  function checkLine(check: Check) {
-    const value = check.version ? `${check.version.padEnd(10)}  ${check.message}` : check.message;
+  function checkLine(check: Check, width: number) {
+    const value = check.version
+      ? `${check.version.padEnd(width)}  ${check.message}`
+      : check.message;
     const line = `${indicators[check.status]}  ${row(check.name, value)}`;
     return check.resolution ? `${line}\n${unicode ? '   ' : '        '}${check.resolution}` : line;
   }
 
   function doctor({ version, checks, summary }: DoctorReport) {
     const { passed, warning, failed } = summary;
+    const width = Math.max(10, ...checks.map((check) => check.version?.length ?? 0));
     return [
       header('Doctor', version),
-      ...checks.map(checkLine),
+      ...checks.map((check) => checkLine(check, width)),
       '',
       color.bold(
         `${passed} passed  /  ${warning} warning${warning === 1 ? '' : 's'}  /  ${failed} failed`,
@@ -68,5 +78,60 @@ export function createTerminal(
     ].join('\n');
   }
 
-  return { wordmark, info, doctor };
+  function agentIndicator(status: AgentStatus) {
+    if (status === 'error') return indicators.failed;
+    return status === 'detected' ? indicators.passed : indicators.warning;
+  }
+
+  function agents({ version, agents, summary }: AgentOverview) {
+    const width = Math.max(10, ...agents.map((agent) => agent.version?.length ?? 0));
+    const counts = (Object.keys(summary) as AgentStatus[])
+      .filter((status) => status !== 'detected' && summary[status])
+      .map((status) => `${summary[status]} ${statusLabels[status].toLowerCase()}`);
+    const lines = agents.flatMap((agent) => {
+      const status = statusLabels[agent.status].padEnd(18);
+      const version = (agent.version ?? '-').padEnd(width);
+      const config = agent.configurationFound ? 'Found' : 'None found';
+      return [
+        `${agentIndicator(agent.status)}  ${row(agent.name, `${status}  ${version}  ${config}`)}`,
+        ...agent.warnings.map((warning) => `  ${indicators.warning} ${warning}`),
+      ];
+    });
+    return [
+      header('Agents', version),
+      color.dim(
+        (unicode ? '   ' : '        ') +
+          `Agent             Status              ${'Version'.padEnd(width)}  Configuration`,
+      ),
+      ...lines,
+      '',
+      color.bold([`${summary.detected} of ${agents.length} detected`, ...counts].join('  /  ')),
+      'Run "portharness agents inspect <agent>" with claude or codex for details.',
+    ].join('\n');
+  }
+
+  function location({ path, exists }: Location) {
+    const state = exists === null ? 'Unknown' : exists ? 'Found' : 'Missing';
+    return `  ${state.padEnd(8)} ${path}`;
+  }
+
+  function inspect(version: string, agent: AgentReport) {
+    return [
+      header(agent.name, version),
+      row('Status', `${agentIndicator(agent.status)} ${statusLabels[agent.status]}`),
+      row('Version', agent.version ?? 'Unknown'),
+      row('Installation', agent.installationMethod),
+      row('Executable', agent.executable ?? 'Not found'),
+      '',
+      color.bold('Configuration directory'),
+      location(agent.configurationDirectory),
+      color.bold('Configuration files'),
+      ...agent.configurationFiles.map(location),
+      color.bold('Instruction files'),
+      ...agent.instructionFiles.map(location),
+      ...agent.warnings.map((warning) => `\n${indicators.warning} ${warning}`),
+    ].join('\n');
+  }
+
+  return { wordmark, info, doctor, agents, inspect };
 }

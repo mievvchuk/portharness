@@ -32,8 +32,10 @@ describe('terminal output', () => {
   it('aligns ASCII results on a classic Windows console and shows fixes', async () => {
     const terminal = createTerminal(true, {}, 'win32', 0);
     const incompatible = { ...info, node: { ...info.node, compatible: false } };
-    const result = await diagnose(incompatible, async (id) =>
-      id === 'git' ? { error: 'failed' } : { version: '1.0.0' },
+    const result = await diagnose(
+      incompatible,
+      async (id) => (id === 'git' ? { error: 'failed' } : { version: '1.0.0' }),
+      async () => [],
     );
     const output = terminal.doctor(result);
     expect(output).toContain('[PASS]  Operating system  ' + info.os);
@@ -45,7 +47,11 @@ describe('terminal output', () => {
   });
 
   it('uses Unicode when a UTF-8 locale or Windows Terminal is detected', async () => {
-    const report = await diagnose(info, async () => ({ error: 'invalid' }));
+    const report = await diagnose(
+      info,
+      async () => ({ error: 'invalid' }),
+      async () => [],
+    );
     for (const terminal of [
       createTerminal(true, { LANG: 'en_US.UTF-8' }, 'darwin', 0),
       createTerminal(true, { WT_SESSION: 'present' }, 'win32', 0),

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as discovery from '../src/adapters/agents.js';
 import * as tools from '../src/adapters/tools.js';
 import { createProgram, runCli } from '../src/commands/program.js';
 import * as runtime from '../src/core/runtime.js';
@@ -19,10 +20,23 @@ function launch(...args: string[]) {
       ([key]) => !['PATH', 'FORCE_COLOR'].includes(key.toUpperCase()),
     ),
   );
+  const home = fileURLToPath(new URL('../node_modules/.fixture-home', import.meta.url));
   const result = spawnSync(process.execPath, ['--import', 'tsx', entry, ...args], {
     encoding: 'utf8',
     timeout: 10000,
-    env: { ...env, PATH: '', NO_COLOR: '1', TEST_SECRET: 'private-value' },
+    env: {
+      ...env,
+      HOME: home,
+      USERPROFILE: home,
+      APPDATA: home,
+      LOCALAPPDATA: home,
+      CODEX_HOME: home,
+      CODEX_INSTALL_DIR: home,
+      CLAUDE_CONFIG_DIR: home,
+      PATH: '',
+      NO_COLOR: '1',
+      TEST_SECRET: 'private-value',
+    },
   });
   if (result.error) throw result.error;
   return result;
@@ -34,11 +48,11 @@ afterEach(() => {
 });
 
 describe('CLI commands', () => {
-  it('registers just doctor and info with a per-command JSON option', () => {
+  it('registers doctor, info and agents with a per-command JSON option', () => {
     const program = createProgram(manifest, vi.fn());
     expect(program.name()).toBe('portharness');
     expect(program.version()).toBe(manifest.version);
-    expect(program.commands.map((command) => command.name())).toEqual(['doctor', 'info']);
+    expect(program.commands.map((command) => command.name())).toEqual(['doctor', 'info', 'agents']);
     for (const command of program.commands) {
       expect(command.helpInformation()).toContain('--json');
     }
@@ -74,11 +88,11 @@ describe('CLI commands', () => {
     const { status, stdout, stderr } = launch('doctor', '--json');
     expect(status).toBe(0);
     expect(stderr).toBe('');
-    expect(stdout).not.toMatch(/private-value|PortHarness|\\u001b/i);
+    expect(stdout).not.toMatch(/private-value|PortHarness|\\u001b/);
     const result = JSON.parse(stdout) as { checks: { id: string }[] };
     expect(result).toMatchObject({
       version: manifest.version,
-      summary: { passed: 3, warning: 3, failed: 0 },
+      summary: { passed: 3, warning: 5, failed: 0 },
     });
     expect(result.checks.map(({ id }) => id)).toEqual([
       'os',
@@ -87,8 +101,10 @@ describe('CLI commands', () => {
       'npm',
       'git',
       'python',
+      'claude',
+      'codex',
     ]);
-    for (const check of result.checks.slice(3)) {
+    for (const check of result.checks.slice(3, 6)) {
       expect(check).toMatchObject({
         category: 'recommended',
         status: 'warning',
@@ -104,12 +120,16 @@ describe('CLI commands', () => {
     expect(stdout).toContain('[PASS]  Node.js');
     expect(stdout).toContain('[WARN]  Git');
     expect(stdout).toContain('Install Git or add it to PATH.');
-    expect(stdout).toContain('3 passed  /  3 warnings  /  0 failed');
+    expect(stdout).toContain('3 passed  /  5 warnings  /  0 failed');
     expect(stdout).not.toContain('\x1b');
   });
 
   it.each([
     [['doctro'], 'Unknown command'],
+    [['agents', 'inspect'], 'Specify'],
+    [['agents', 'inspect', 'private-value', '--json'], 'Unknown agent'],
+    [['agents', '--show-paths'], 'Unknown option'],
+    [['agents', 'inspect', 'codex', 'extra'], 'Too many arguments'],
     [['info', '--token=private-value'], 'Unknown option'],
     [['doctor', '--json', 'private-value'], 'Too many arguments'],
   ] as const)('rejects %j with usage help on stderr', (args, reason) => {
@@ -185,6 +205,7 @@ describe('CLI exit handling', () => {
   });
 
   it('renders all successful checks as text', async () => {
+    vi.spyOn(discovery, 'discoverAgents').mockResolvedValue([]);
     vi.spyOn(tools, 'probeTool').mockResolvedValue({ version: '1.2.3' });
     const output = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
     expect(await runCli(['doctor'])).toBe(0);
@@ -198,6 +219,7 @@ describe('CLI exit handling', () => {
       ...manifest,
       engines: { node: '^99.0.0' },
     });
+    vi.spyOn(discovery, 'discoverAgents').mockResolvedValue([]);
     vi.spyOn(tools, 'probeTool').mockResolvedValue({ version: '1.2.3' });
     const output = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
     expect(await runCli(['doctor', '--json'])).toBe(1);
@@ -212,6 +234,7 @@ describe('CLI exit handling', () => {
   });
 
   it('keeps unexpected failures off stdout and hides private error details', async () => {
+    vi.spyOn(discovery, 'discoverAgents').mockResolvedValue([]);
     vi.spyOn(tools, 'probeTool').mockRejectedValue(new Error('private-value'));
     const output = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
     const errors = vi.spyOn(process.stderr, 'write').mockReturnValue(true);

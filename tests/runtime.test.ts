@@ -47,11 +47,15 @@ describe('runtime compatibility', () => {
 describe('doctor checks', () => {
   it('classifies checks and counts each status independently', async () => {
     const info = runtimeInfo(manifest);
-    const report = await diagnose(info, async (id) => {
-      if (id === 'git') return { error: 'timeout' };
-      if (id === 'python') return { error: 'denied' };
-      return { version: '10.0.0' };
-    });
+    const report = await diagnose(
+      info,
+      async (id) => {
+        if (id === 'git') return { error: 'timeout' };
+        if (id === 'python') return { error: 'denied' };
+        return { version: '10.0.0' };
+      },
+      async () => [],
+    );
     expect(report.version).toBe(manifest.version);
     expect(report.summary).toEqual({ passed: 4, warning: 2, failed: 0 });
     expect(report.checks).toMatchObject([

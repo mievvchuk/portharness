@@ -1,4 +1,6 @@
 import { Command, CommanderError } from 'commander';
+import { discoverAgent, discoverAgents } from '../adapters/agents.js';
+import { agents, overview } from '../core/agents.js';
 import { probeTool } from '../adapters/tools.js';
 import { diagnose } from '../core/doctor.js';
 import { readManifest, runtimeInfo, type Manifest } from '../core/runtime.js';
@@ -22,7 +24,7 @@ export function createProgram(manifest: Manifest, report: (text: string, status:
     .description('Check the runtime and recommended development tools')
     .option('--json', 'Print a machine-readable JSON report')
     .action(async ({ json }: { json?: boolean }) => {
-      const result = await diagnose(runtimeInfo(manifest), probeTool);
+      const result = await diagnose(runtimeInfo(manifest), probeTool, discoverAgents);
       report(
         json ? JSON.stringify(result) : terminal.doctor(result),
         result.summary.failed ? 1 : 0,
@@ -38,13 +40,42 @@ export function createProgram(manifest: Manifest, report: (text: string, status:
       report(json ? JSON.stringify(info) : terminal.info(info), 0);
     });
 
+  const list = program
+    .command('agents')
+    .description('Discover Claude Code and OpenAI Codex CLI')
+    .option('--json', 'Print a machine-readable overview')
+    .action(async ({ json }: { json?: boolean }) => {
+      const result = overview(manifest.version, await discoverAgents());
+      report(json ? JSON.stringify(result) : terminal.agents(result), result.summary.error ? 1 : 0);
+    });
+
+  list
+    .command('inspect <agent>')
+    .description('Inspect one agent (claude or codex) without reading settings')
+    .option('--show-paths', 'Reveal absolute local paths, which may include usernames')
+    .option('--json', 'Print machine-readable discovery details')
+    .action(async (id: string, { json, showPaths }: { json?: boolean; showPaths?: boolean }) => {
+      const adapter = agents.find((agent) => agent.id === id);
+      if (!adapter) return program.error('Unknown agent', { code: 'cli.agent' });
+      const agent = await discoverAgent(adapter, showPaths);
+      const result = { version: manifest.version, agent };
+      report(
+        json || list.opts<{ json?: boolean }>().json
+          ? JSON.stringify(result)
+          : terminal.inspect(manifest.version, agent),
+        agent.status === 'error' ? 1 : 0,
+      );
+    });
+
   return program;
 }
 
 const usageErrors = new Map([
-  ['commander.unknownCommand', 'Unknown command. Choose "doctor" or "info".'],
-  ['commander.unknownOption', 'Unknown option. Use --json only after "doctor" or "info".'],
-  ['commander.excessArguments', 'Too many arguments. Both commands accept only options.'],
+  ['commander.unknownCommand', 'Unknown command. Choose "doctor", "info" or "agents".'],
+  ['commander.unknownOption', 'Unknown option. Use --help after a command to list its options.'],
+  ['commander.excessArguments', 'Too many arguments. Check the command syntax with --help.'],
+  ['commander.missingArgument', 'Specify "claude" or "codex" after "agents inspect".'],
+  ['cli.agent', 'Unknown agent. Choose "claude" or "codex".'],
   ['cli.version', 'Use "portharness --version" on its own.'],
   ['cli.help', 'Use --help alone or immediately after a command.'],
 ]);
@@ -57,15 +88,14 @@ function validateDisplayOptions(program: Command, args: string[]) {
     }
   }
   const help = args.findIndex((arg) => arg === '--help' || arg === '-h');
-  if (help !== -1 && args.length > 1) {
-    if (
-      args.length !== 2 ||
-      help !== 1 ||
-      !program.commands.some((cmd) => cmd.name() === args[0])
-    ) {
-      program.error('Invalid help request', { code: 'cli.help' });
-    }
+  if (help === -1) return;
+  let command = program;
+  for (const name of args.slice(0, help)) {
+    const next = command.commands.find((child) => child.name() === name);
+    if (!next) return program.error('Invalid help request', { code: 'cli.help' });
+    command = next;
   }
+  if (help !== args.length - 1) program.error('Invalid help request', { code: 'cli.help' });
 }
 
 export async function runCli(args: string[]): Promise<number> {
