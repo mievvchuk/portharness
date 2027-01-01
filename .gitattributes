@@ -1,0 +1,2 @@
+# Keep text checkout line endings deterministic on Windows, macOS, and Linux.
+* text=auto eol=lf
