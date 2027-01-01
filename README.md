@@ -6,7 +6,14 @@ PortHarness is an independent open-source CLI project designed to manage, diagno
 
 ## Project status
 
-PortHarness is in early development. The repository is being established; no CLI functionality is available yet.
+PortHarness is in early development. The technical foundation supports help and version reporting only; environment-management features are not implemented yet. The package has not been published to npm.
+
+## Development
+
+Install dependencies with `npm ci` on a supported Node.js LTS release (22.13 or newer).
+Use `npm run dev -- --help` to try the initial CLI.
+
+See the [architecture](docs/architecture.md) and [development workflow](docs/development.md).
 
 ## License
 

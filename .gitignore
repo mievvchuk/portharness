@@ -1,0 +1,22 @@
+# Dependencies and generated files
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.tgz
+
+# Local environment and application configuration
+.env
+.env.*
+!.env.example
+.npmrc
+.claude/settings.local.json
+.codex/
+.portharness/
+
+# Logs and editor/OS files
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
