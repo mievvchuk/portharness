@@ -64,6 +64,9 @@ jobs:
         run: |
           node dist/index.js info --json
           node dist/index.js doctor --json
+          node dist/index.js agents --json
+          node dist/index.js agents inspect claude --json
+          node dist/index.js agents inspect codex --json
 
       - name: Read compiled reports in Windows PowerShell 5.1
         if: runner.os == 'Windows'
@@ -74,6 +77,21 @@ jobs:
             throw 'Expected a compatible runtime.'
           }
           $report = node dist/index.js doctor --json | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $report.checks.Count -ne 6 -or $report.summary.failed -ne 0) {
-            throw 'Expected six checks with no required failures.'
+          if ($LASTEXITCODE -ne 0 -or $report.checks.Count -ne 8 -or $report.summary.failed -ne 0) {
+            throw 'Expected eight checks with no required failures.'
+          }
+          $agents = node dist/index.js agents --json | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $agents.agents.Count -ne 2) {
+            throw 'Expected both supported agents.'
+          }
+
+      - name: Read agent details in PowerShell 7
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          foreach ($id in 'claude', 'codex') {
+            $details = node dist/index.js agents inspect $id --json | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $details.agent.id -ne $id) {
+              throw 'Unexpected agent report.'
+            }
           }
