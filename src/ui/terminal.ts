@@ -1,3 +1,4 @@
+import type { Audit } from '../audit/index.js';
 import type { Inventory } from '../inventory/index.js';
 import chalk, { Chalk } from 'chalk';
 import type { DoctorReport, Check } from '../core/doctor.js';
@@ -212,5 +213,38 @@ export function createTerminal(
       ),
     ].join('\n');
   }
-  return { wordmark, info, doctor, agents, inspect, inventory, profile };
+  function audit({ version, mode, complete, checked, findings, summary, status }: Audit) {
+    const lines = [header('Audit / ' + mode, version)];
+    for (const f of findings) {
+      const paint =
+        f.severity === 'critical' || f.severity === 'high'
+          ? color.red
+          : f.severity === 'medium'
+            ? color.yellow
+            : color.cyan;
+      lines.push(
+        paint(f.severity.toUpperCase().padEnd(13)) + ' ' + f.id + '  ' + f.evidence,
+        '  ' + f.component + '  ' + f.location,
+        '  ' + f.explanation,
+        '  ' + f.remediation,
+      );
+    }
+    const label = status ? indicators.failed : complete ? indicators.passed : indicators.warning;
+    lines.push(
+      label +
+        ' ' +
+        (complete ? 'Complete' : 'Incomplete') +
+        ' / ' +
+        checked +
+        ' checked / ' +
+        summary.total +
+        ' findings / ' +
+        summary.blocking +
+        ' blocking / ' +
+        summary.hidden +
+        ' hidden',
+    );
+    return lines.join('\n');
+  }
+  return { wordmark, info, doctor, agents, inspect, inventory, profile, audit };
 }

@@ -15,7 +15,7 @@ export interface ExportOptions extends Options {
 }
 export function manifest(item: Item): Entry {
   const { name, agent, kind, scope } = item;
-  check(safeName(name) === name);
+  check(name !== '[redacted]' && safeName(name) === name);
   return { name, agent, kind, scope, path: portable(item.path) };
 }
 export function collect(ctx: Context, version: string, options: ExportOptions) {

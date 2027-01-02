@@ -66,6 +66,7 @@ describe('CLI commands', () => {
       'diff',
       'restore',
       'rollback',
+      'audit',
     ]);
     for (const command of program.commands) {
       if (command.commands.length && command.name() !== 'agents') continue;

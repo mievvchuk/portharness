@@ -33,7 +33,7 @@ function scan(options: Options = {}, kind?: Kind) {
   return inventory('1', options, kind, undefined, { home, cwd, env });
 }
 beforeEach(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'ph-')));
+  root = realpathSync.native(mkdtempSync(join(tmpdir(), 'ph-')));
   home = join(root, 'home');
   project = join(root, 'repo');
   cwd = join(project, 'app');

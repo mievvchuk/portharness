@@ -1,3 +1,4 @@
+import { containsSecret } from '../core/secrets.js';
 import { isDeepStrictEqual } from 'node:util';
 import { parse, stringify } from 'smol-toml';
 import type { AgentId } from '../core/agents.js';
@@ -9,6 +10,12 @@ const forbidden =
   /^(?:sh|bash|zsh|fish|cmd|powershell|pwsh|wscript|cscript|eval|env|sudo)(?:\.exe)?$/i;
 export function allowed(d: Definition, agent: AgentId) {
   const claude = agent === 'claude';
+  if (
+    [d.bearer, ...(d.env ?? []).flatMap((v) => [v.key, v.variable])].some(
+      (v) => v && (containsSecret(v) || /^[A-Z0-9]{32,}$/.test(v)),
+    )
+  )
+    return false;
   if (claude && (d.bearer !== undefined || d.enabled !== undefined)) return false;
   if (d.transport === 'http') {
     return (
@@ -31,6 +38,7 @@ export function allowed(d: Definition, agent: AgentId) {
     /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(d.command) &&
     safeName(d.command) === d.command &&
     !forbidden.test(d.command) &&
+    !/^(con|prn|aux|nul|com\d|lpt\d)(?:\.|$)|\.$/i.test(d.command) &&
     (!d.args ||
       (d.args.length <= 16 &&
         d.args.every(

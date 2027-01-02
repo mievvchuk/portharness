@@ -8,12 +8,13 @@ import {
   linkSync,
   openSync,
   renameSync,
+  realpathSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { check, ProfileError, type Target } from './model.js';
-import { destination, guard, read, type Context } from './paths.js';
+import { destination, fold, guard, read, type Context } from './paths.js';
 
 export function digest(value: string) {
   return createHash('sha256').update(value).digest('hex');
@@ -53,10 +54,14 @@ function protectWindows(file: string) {
   );
 }
 
+function guardParent(file: string) {
+  return fold(realpathSync.native(dirname(file))) === fold(dirname(file));
+}
 // Publish a complete sibling file. Creation uses an exclusive hard link.
 export function publish(file: string, data: string, previous: State = null) {
   const tmp = join(dirname(file), '.ph-' + randomUUID());
   check(guard(file) === (previous !== null), 'Destination already exists or changed.');
+  const original = identity(file);
   const fd = openSync(tmp, 'wx', 0o600);
   const initial = fstatSync(fd);
   function sameFile() {
@@ -73,18 +78,24 @@ export function publish(file: string, data: string, previous: State = null) {
       closeSync(fd);
     }
     check(
-      guard(tmp) && sameFile() && read(file) === previous,
+      guard(tmp) && sameFile() && read(file) === previous && identity(file) === original,
       'Destination changed. Review a new plan.',
     );
     if (previous === null) linkSync(tmp, file);
     else renameSync(tmp, file);
   } finally {
     try {
-      if (sameFile()) unlinkSync(tmp);
+      if (sameFile() && guardParent(tmp)) unlinkSync(tmp);
     } catch {
       /* A successful rename consumes the temporary file. */
     }
   }
+}
+export function identity(file: string) {
+  const stat = lstatSync(file, { bigint: true, throwIfNoEntry: false });
+  return stat
+    ? [stat.dev, stat.ino, stat.mode, stat.size, stat.mtimeNs, stat.ctimeNs].join(':')
+    : null;
 }
 export function replace(ctx: Context, change: Change) {
   const file = destination(ctx, change.target);
@@ -93,24 +104,46 @@ export function replace(ctx: Context, change: Change) {
   if (change.after === null) unlinkSync(file);
   else publish(file, change.after, change.before);
 }
-export function commit(ctx: Context, changes: Change[], backupId: string) {
-  const done: Change[] = [];
+export function syncParent(file: string) {
+  if (process.platform === 'win32') return;
+  const fd = openSync(dirname(file), 'r');
   try {
-    for (const change of changes) {
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export function commit(ctx: Context, changes: Change[], backupId: string, verify = () => {}) {
+  const done: { change: Change; written: string | null }[] = [];
+  const originals = changes.map((c) => identity(destination(ctx, c.target)));
+  try {
+    for (const [index, change] of changes.entries()) {
+      verify();
+      const path = destination(ctx, change.target);
+      check(identity(path) === originals[index]);
       replace(ctx, change);
-      done.push(change);
+      done.push({ change, written: identity(path) });
+      syncParent(destination(ctx, change.target));
+      check(read(destination(ctx, change.target)) === change.after);
     }
   } catch {
+    const completed = done.length;
     let recovered = true;
-    for (const change of done.reverse()) {
+    for (const { change, written } of done.reverse()) {
       try {
+        check(identity(destination(ctx, change.target)) === written);
         replace(ctx, { target: change.target, before: change.after, after: change.before });
+        syncParent(destination(ctx, change.target));
+        check(read(destination(ctx, change.target)) === change.before);
       } catch {
         recovered = false;
       }
     }
     throw new ProfileError(
-      'Write failed. ' +
+      'Write failed after ' +
+        completed +
+        ' completed operations. ' +
         (recovered ? 'Completed writes reversed.' : 'Recovery incomplete.') +
         ' Backup ' +
         backupId +

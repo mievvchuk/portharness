@@ -38,6 +38,7 @@ export function registerProfiles(
       const p = await detectVersions(collect(context(), version, o));
       const text = JSON.stringify(p, null, 2) + '\n';
       check(Buffer.byteLength(text) <= limit, 'Profile too large. Narrow the export.');
+      check(!/^[\\/]{2}/.test(o.output), 'Network paths are unsupported.');
       const file = resolve(o.output);
       check(
         !/(?:^|[\\/])(?:\.portharness|\.git|\.mcp\.json|\.claude\.json|SKILL\.md|CLAUDE(?:\.local)?\.md|AGENTS(?:\.override)?\.md|config\.toml)(?:[\\/]|$)/i.test(

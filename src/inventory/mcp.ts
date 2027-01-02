@@ -1,3 +1,4 @@
+import { json } from '../profile/model.js';
 import { parse } from 'smol-toml';
 import { readText, safeName } from './files.js';
 import type { Server, Source, Warn } from './model.js';
@@ -48,7 +49,15 @@ function describe(data: Table, claude: boolean) {
     (claude || data.enabled === undefined || typeof data.enabled === 'boolean');
   return { transport, authConfigured, valid };
 }
-function definitions(record: Table, location: Source, warn: Warn, local = false, shared = false) {
+export type InspectServer = (server: Server, data: Table) => void;
+function definitions(
+  record: Table,
+  location: Source,
+  warn: Warn,
+  local = false,
+  shared = false,
+  inspect?: InspectServer,
+) {
   const result: Server[] = [];
   const claude = location.agent === 'claude';
   const definitions = record[claude ? 'mcpServers' : 'mcp_servers'];
@@ -70,7 +79,7 @@ function definitions(record: Table, location: Source, warn: Warn, local = false,
     const valid = fields.valid && name !== '[redacted]';
     if (!valid) warn('Invalid or unsupported MCP definition.');
     const enabled = !claude && typeof config.enabled === 'boolean' ? config.enabled : null;
-    result.push({
+    const server: Server = {
       ...location,
       kind: 'mcp',
       name,
@@ -79,7 +88,9 @@ function definitions(record: Table, location: Source, warn: Warn, local = false,
       enabled,
       local,
       conflict: false,
-    });
+    };
+    inspect?.(server, config);
+    result.push(server);
   }
   return result;
 }
@@ -89,7 +100,7 @@ function configuration(file: string, claude: boolean, warn: Warn) {
   if (text === undefined) return;
   try {
     const data: unknown = claude
-      ? JSON.parse(text)
+      ? json(text)
       : parse(text, { maxDepth: 32, unsafeKeyBehaviour: 'throw' });
     if (table(data)) return data;
   } catch {
@@ -98,10 +109,10 @@ function configuration(file: string, claude: boolean, warn: Warn) {
   warn('Malformed or unsupported MCP configuration.');
 }
 
-export function servers(file: string, location: Source, warn: Warn) {
+export function servers(file: string, location: Source, warn: Warn, inspect?: InspectServer) {
   const shared = location.agent === 'claude';
   const data = configuration(file, shared, warn);
-  return data ? definitions(data, location, warn, false, shared) : [];
+  return data ? definitions(data, location, warn, false, shared, inspect) : [];
 }
 
 export function claudeServers(
@@ -111,12 +122,15 @@ export function claudeServers(
   scope: Source['scope'] | undefined,
   warn: Warn,
   shared: Server[],
+  inspect?: InspectServer,
 ) {
   const data = configuration(file, true, warn);
   const result: Server[] = [];
   if (data) {
     if (scope !== 'project')
-      result.push(...definitions(data, { agent: 'claude', scope: 'user', path }, warn));
+      result.push(
+        ...definitions(data, { agent: 'claude', scope: 'user', path }, warn, false, false, inspect),
+      );
     const projects = data.projects;
     if (projects !== undefined && !table(projects)) warn('Invalid projects table.');
     if (table(projects) && Object.hasOwn(projects, project)) {
@@ -125,7 +139,14 @@ export function claudeServers(
       else {
         if (scope !== 'user')
           result.push(
-            ...definitions(current, { agent: 'claude', scope: 'project', path }, warn, true),
+            ...definitions(
+              current,
+              { agent: 'claude', scope: 'project', path },
+              warn,
+              true,
+              false,
+              inspect,
+            ),
           );
         const disabled = current.disabledMcpServers;
         if (Array.isArray(disabled) && disabled.every((v) => typeof v === 'string')) {

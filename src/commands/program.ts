@@ -1,6 +1,8 @@
+import { audit, type AuditOptions } from '../audit/index.js';
+import { severities } from '../audit/rules.js';
 import { registerProfiles, profileError } from './profiles.js';
 import { registerInventory } from './inventory.js';
-import { Command, CommanderError } from 'commander';
+import { Command, CommanderError, Option } from 'commander';
 import { discoverAgent, discoverAgents } from '../adapters/agents.js';
 import { agents, overview } from '../core/agents.js';
 import { probeTool } from '../adapters/tools.js';
@@ -71,12 +73,34 @@ export function createProgram(manifest: Manifest, report: (text: string, status:
 
   registerInventory(program, manifest.version, report, terminal.inventory);
   registerProfiles(program, manifest.version, report, terminal);
+  program
+    .command('audit')
+    .description('Inspect local Skills and MCP, a profile or private backups offline')
+    .addOption(new Option('--agent <id>', 'Filter components').choices(agents.map((a) => a.id)))
+    .addOption(new Option('--scope <scope>', 'Filter locations').choices(['user', 'project']))
+    .addOption(
+      new Option('--severity <level>', 'Minimum displayed severity').choices([...severities]),
+    )
+    .option('--profile <file>', 'Validate and inspect a portable profile')
+    .option('--backups', 'Check private backup storage')
+    .option('--strict', 'Fail on medium or higher risks and incomplete checks')
+    .option('--json', 'Print a machine-readable security report')
+    .action((options: AuditOptions) => {
+      if (options.backups && (options.profile !== undefined || options.agent || options.scope))
+        return program.error('Invalid combination', { code: 'audit.options' });
+      const result = audit(manifest.version, options);
+      report(options.json ? JSON.stringify(result) : terminal.audit(result), result.status);
+    });
   return program;
 }
 
 const usageErrors = new Map([
+  ['audit.options', 'Use --backups without --profile, --scope or --agent.'],
   ['cli.apply', 'Choose either --apply or --dry-run.'],
-  ['commander.invalidArgument', 'Use --agent claude or codex and --scope user or project.'],
+  [
+    'commander.invalidArgument',
+    'Check the allowed --agent, --scope or --severity choices in command help.',
+  ],
   ['commander.optionMissingArgument', 'Supply a value for the filter.'],
   ['inventory.ambiguous', 'Ambiguous name. Narrow the list with --agent and --scope.'],
   ['inventory.missing', 'Unknown name. Check the filtered list.'],

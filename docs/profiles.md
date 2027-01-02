@@ -66,6 +66,8 @@ All commands accept `--json` after the command. Successful stdout is one object.
 
 ## Backups and recovery
 
+Restore and rollback share an exclusive operation marker. See [recovery after interruption](recovery.md) before retrying a failed operation.
+
 ```sh
 portharness backup
 portharness backup list --json

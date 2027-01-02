@@ -1,3 +1,4 @@
+import { containsSecret } from '../core/secrets.js';
 import { Ajv } from 'ajv';
 import { resolve } from 'node:path';
 import { safeName } from '../inventory/files.js';
@@ -24,9 +25,8 @@ export function reviewed(text: string) {
     Boolean(text) &&
     Buffer.byteLength(text) <= 131072 &&
     !/[\p{Cc}\p{Cf}]/u.test(text.replace(/[\r\n\t]/g, '')) &&
-    !/(?:-----BEGIN .*PRIVATE KEY|(?:access[_-]?key|api[_-]?key|token|password|secret|authorization|cookie)\s*["']?\s*[:=]|bearer\s+\S+|sk-[a-z0-9_-]{8,}|gh[pousr]_|github_pat_|xox[baprs]-|AKIA[A-Z0-9]{16}|\/(?:home|Users)\/|[a-z]:[\\/]Users[\\/]|https?:\/\/\S+@)/i.test(
-      text,
-    )
+    !containsSecret(text) &&
+    !/(?:\/(?:home|Users)\/|[a-z]:[\\/]Users[\\/])/i.test(text)
   );
 }
 export function validate(value: unknown): Profile {
@@ -35,11 +35,20 @@ export function validate(value: unknown): Profile {
   check(new Set(value.agents.map((a) => a.id)).size === value.agents.length);
   const ids = new Set<string>();
   const names = new Set<string>();
+  const spelling = new Map<string, string>();
   for (const entry of value.components) {
     const { name, agent, scope, kind, content, definition: d, manual } = entry;
     check(value.agents.some((a) => a.id === agent) && value.scopes.includes(scope));
     validateTarget(entry);
-    check(safeName(name) === name);
+    const parts = entry.path.split('/');
+    const namespace = parts[0] === 'project' ? '' : agent;
+    for (let n = 1; n <= parts.length; n++) {
+      const prefix = namespace + '/' + parts.slice(0, n).join('/');
+      const prior = spelling.get(fold(prefix));
+      check(prior === undefined || prior === prefix, 'Conflicting path spellings.');
+      spelling.set(fold(prefix), prefix);
+    }
+    check(name !== '[redacted]' && safeName(name) === name && !containsSecret(entry.path));
     const id = fold([agent, entry.path, kind === 'mcp' ? name : ''].join('/'));
     check(!ids.has(id), 'Duplicate profile destination.');
     ids.add(id);
@@ -76,6 +85,7 @@ export function validate(value: unknown): Profile {
 }
 export function load(file: string) {
   try {
+    check(!/^[\\/]{2}/.test(file), 'Network paths are unsupported.');
     const text = read(resolve(file), limit, false);
     check(text, 'Profile missing or empty.');
     return validate(json(text));

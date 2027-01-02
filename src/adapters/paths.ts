@@ -19,7 +19,10 @@ export function projectRoot(cwd: string) {
 }
 
 export function isLocal(path: string, platform: NodeJS.Platform) {
-  return platform === 'win32' ? /^[A-Za-z]:[\\/]/.test(path) : posix.isAbsolute(path);
+  if (/[\p{Cc}\p{Cf}]/u.test(path) || path.startsWith('//')) return false;
+  return platform === 'win32'
+    ? /^[A-Za-z]:[\\/]/.test(path) && !path.slice(2).includes(':')
+    : posix.isAbsolute(path);
 }
 
 export function excluded(path: string, project: string, platform: NodeJS.Platform) {
@@ -50,7 +53,11 @@ export function safeDirectories(directories: string[], project: string) {
   return [...new Set(directories)].filter((dir) => {
     if (excluded(dir, project, process.platform)) return false;
     try {
-      return !excluded(realpathSync(dir), project, process.platform);
+      const canonical = realpathSync(dir);
+      return (
+        !excluded(canonical, project, process.platform) &&
+        (process.platform === 'win32' || !(lstatSync(canonical).mode & 0o002))
+      );
     } catch {
       return false;
     }

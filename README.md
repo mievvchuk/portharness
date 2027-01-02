@@ -6,7 +6,7 @@ PortHarness checks your development environment and discovers Claude Code and Op
 Use `agents` to see which CLIs respond to a version check. Use `agents inspect` to locate settings
 and instruction files without opening them.
 
-Phase 06 adds portable profiles, environment comparison, approved restoration and private backups. The npm package is private and unpublished.
+Phase 07 adds offline security checks and recovery safeguards to portable profiles. The npm package is private and unpublished.
 
 ## Run locally
 
@@ -46,6 +46,19 @@ macOS Terminal, Windows PowerShell 5.1 and PowerShell 7. For a local executable 
 | `portharness mcp list`              | List configured MCP servers.                                                 |
 | `portharness mcp inspect <name>`    | Show safe transport and authentication indicators.                           |
 | `portharness instructions list`     | Locate instruction files without reading their contents.                     |
+
+## Security
+
+```sh
+portharness audit
+portharness audit --agent codex --scope project --strict --json
+portharness audit --profile reviewed.json --severity medium
+portharness audit --backups
+```
+
+Audit checks local Skills and MCP settings, a profile or private backups without executing the inspected content. Confirmed high and critical findings fail by default. Strict mode also blocks medium and higher warnings and incomplete checks. Always check `complete` and inspect active content before approving changes. Reports never include matched text. Pattern checks can miss sensitive data.
+
+See the [audit guide](docs/security.md), [threat model](docs/threat-model.md), [recovery procedure](docs/recovery.md) and [private reporting policy](SECURITY.md).
 
 ## Portable Profiles
 

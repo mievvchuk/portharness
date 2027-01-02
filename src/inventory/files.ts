@@ -1,3 +1,4 @@
+import { unsafeLabel, containsSecret } from '../core/secrets.js';
 import {
   closeSync,
   constants,
@@ -6,16 +7,15 @@ import {
   openSync,
   opendirSync,
   readSync,
+  realpathSync,
 } from 'node:fs';
 import { dirname, parse, relative, sep } from 'node:path';
 import { isLocal } from '../adapters/paths.js';
 import type { Warn } from './model.js';
 
-const unsafe =
-  /(?:^|[-_.])(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AKIA|eyJ|bearer|password|secret|token|api[-_]?key)|[A-Za-z0-9]{32,}/i;
 export function safeName(name: string) {
   return /^[\p{L}\p{N}_][\p{L}\p{N}_.-]{0,63}$/u.test(name) &&
-    !unsafe.test(name) &&
+    !unsafeLabel(name) &&
     !['__proto__', 'constructor', 'prototype'].includes(name)
     ? name
     : '[redacted]';
@@ -27,7 +27,10 @@ export function display(file: string, root: string, label: string, absolute: boo
     .split(sep)
     .map((part) => {
       const plain = part.replace(/^\./, '');
-      return unsafe.test(part) || /[\p{C}\p{Zl}\p{Zp}$\x60@=:]/u.test(part) || plain.length > 96
+      return unsafeLabel(part) ||
+        containsSecret(part) ||
+        /[\p{C}\p{Zl}\p{Zp}$\x60@=:]/u.test(part) ||
+        plain.length > 96
         ? '[redacted]'
         : part;
     });
@@ -43,7 +46,11 @@ export function present(file: string, warn: Warn, directory = false) {
     for (const path of parents.reverse()) {
       const info = lstatSync(path, { throwIfNoEntry: false });
       if (!info) return false;
-      if (info.isSymbolicLink()) {
+      if (
+        info.isSymbolicLink() ||
+        (process.platform === 'win32' &&
+          realpathSync.native(path).toUpperCase() !== path.toUpperCase())
+      ) {
         warn('Skipped a symbolic link.');
         return false;
       }
@@ -73,6 +80,15 @@ export function readText(file: string, warn: Warn, limit = 1024 * 1024, prefix =
         if (!count) throw Error();
         n += count;
       }
+      const current = lstatSync(file);
+      if (
+        current.ino !== stat.ino ||
+        current.dev !== stat.dev ||
+        current.size !== stat.size ||
+        current.mtimeMs !== stat.mtimeMs ||
+        !present(file, warn)
+      )
+        throw Error();
       return buffer.toString('utf8');
     } finally {
       closeSync(fd);

@@ -1,3 +1,4 @@
+import { safePath } from '../core/secrets.js';
 import { statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, resolve, sep } from 'node:path';
@@ -6,7 +7,7 @@ import { findInstallation } from './agent-executable.js';
 import { isLocal, projectRoot } from './paths.js';
 
 function displayPath(absolute: string, portable: string, showPaths: boolean) {
-  return showPaths ? absolute.replace(/[\p{Cc}\p{Cf}]/gu, '?') : portable;
+  return showPaths ? safePath(absolute) : safePath(portable);
 }
 
 function configurations(

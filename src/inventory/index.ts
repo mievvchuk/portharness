@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { isLocal, projectRoot } from '../adapters/paths.js';
 import { agents } from '../core/agents.js';
 import { display } from './files.js';
-import { servers, claudeServers } from './mcp.js';
+import { servers, claudeServers, type InspectServer } from './mcp.js';
 import type { Item, Kind, Options, Scope } from './model.js';
 import { ancestors, instruction, nested } from './project.js';
 import { skills } from './skills.js';
@@ -14,6 +14,7 @@ export function inventory(
   kind?: Kind,
   name?: string,
   context = { home: homedir(), cwd: process.cwd(), env: process.env },
+  inspect?: InspectServer,
 ) {
   const { home, cwd, env } = context;
   const selected = agents.filter((a) => !options.agent || options.agent === a.id);
@@ -46,6 +47,7 @@ export function inventory(
               file,
               { agent, scope: 'project', path: display(file, project, '<project>', absolute) },
               warn,
+              inspect,
             );
       if (validRoot) {
         const json = join(custom ? config : home, '.claude.json');
@@ -55,7 +57,7 @@ export function inventory(
           custom ? '$CLAUDE_CONFIG_DIR' : '~',
           absolute,
         );
-        found.push(...claudeServers(json, path, project, options.scope, warn, shared));
+        found.push(...claudeServers(json, path, project, options.scope, warn, shared, inspect));
       } else {
         warn('Unsupported configuration directory.');
         found.push(...shared);
@@ -87,7 +89,7 @@ export function inventory(
         instructions(config, adapter.instructions);
         if (!claude && want('mcp')) {
           const file = join(config, 'config.toml');
-          found.push(...servers(file, source(file), warn));
+          found.push(...servers(file, source(file), warn, inspect));
         }
         return;
       }
@@ -104,7 +106,7 @@ export function inventory(
           instructions(dir, adapter.instructions);
           if (want('mcp')) {
             const file = join(dir, '.codex/config.toml');
-            found.push(...servers(file, source(file), warn));
+            found.push(...servers(file, source(file), warn, inspect));
           }
         }
       }

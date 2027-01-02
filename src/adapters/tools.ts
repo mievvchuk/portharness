@@ -39,7 +39,9 @@ export async function probeTool(tool: Tool): Promise<ProbeResult> {
     const script = candidate.endsWith('.cmd');
     let file = candidate;
     try {
-      if (!statSync(candidate, { throwIfNoEntry: false })?.isFile()) continue;
+      const candidateInfo = statSync(candidate, { throwIfNoEntry: false });
+      if (!candidateInfo?.isFile() || (process.platform !== 'win32' && candidateInfo.mode & 0o002))
+        continue;
       if (excluded(realpathSync(candidate), project, process.platform)) continue;
       if (script) {
         const entry = packageEntry(

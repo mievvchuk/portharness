@@ -1,5 +1,7 @@
 # CLI contract
 
+See the [offline audit contract](security.md) for severity filters, strict mode and audit exit codes.
+
 Use `portharness --help` for the command list and `portharness --version` for the package version.
 The checkout equivalent of `portharness` is `node dist/index.js` after a build.
 

@@ -125,7 +125,12 @@ export async function findInstallation(
     for (const extension of extensions) {
       const file = join(directory, adapter.id + extension);
       try {
-        if (!statSync(file, { throwIfNoEntry: false })?.isFile()) continue;
+        const candidateInfo = statSync(file, { throwIfNoEntry: false });
+        if (
+          !candidateInfo?.isFile() ||
+          (process.platform !== 'win32' && candidateInfo.mode & 0o002)
+        )
+          continue;
         installation.executable = file;
         const launcher = resolveLauncher(adapter, file, project, fallback.native);
         if (!launcher) {

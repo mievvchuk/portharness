@@ -2,13 +2,14 @@ import { join } from 'node:path';
 import { lstatSync, opendirSync } from 'node:fs';
 import { inventory } from '../inventory/index.js';
 import { manifest } from './export.js';
-import { check, json, type Target } from './model.js';
-import { destination, fold, guard, read, type Context } from './paths.js';
+import { check, json, table, type Target } from './model.js';
+import { destination, fold, guard, read, validateTarget, type Context } from './paths.js';
 import { checksum, digest, publish, targetOf, type Change, type State } from './storage.js';
 
-const max = 24 * 1024 * 1024;
-const idPattern = /^[0-9a-f]{64}$/;
+export const max = 24 * 1024 * 1024;
+export const idPattern = /^[0-9a-f]{64}$/;
 interface Snapshot {
+  version?: 1;
   createdAt: string;
   operation: 'restore' | 'backup' | 'rollback';
   files: { target: Target; binding: string; original: State; before: State; after: State }[];
@@ -30,6 +31,7 @@ function protect(ctx: Context) {
 export function save(ctx: Context, changes: Change[], operation: Snapshot['operation']) {
   check(changes.length <= 256, 'Too many backup entries.');
   const snapshot: Snapshot = {
+    version: 1,
     createdAt: new Date().toISOString(),
     operation,
     files: changes.map(({ target, before, after }) => ({
@@ -50,19 +52,54 @@ export function save(ctx: Context, changes: Change[], operation: Snapshot['opera
   check(read(file, max) === text, 'Backup verification failed.');
   return id;
 }
-function snapshot(ctx: Context, id: string) {
+export function snapshot(ctx: Context, id: string, audit = false) {
   const file = location(ctx, id);
   const text = read(file, max);
   check(text && digest(text) === id, 'Missing or damaged backup.');
-  protect(ctx);
+  if (!audit) {
+    protect(ctx);
+    check(privateMode(file), 'Unsafe backup file permissions.');
+  }
   const data = json(text) as Snapshot;
+  check(
+    table(data) &&
+      [undefined, 1].includes(data.version) &&
+      Object.keys(data).every((k) => ['version', 'operation', 'createdAt', 'files'].includes(k)),
+  );
+
   check(
     ['backup', 'restore', 'rollback'].includes(data.operation) &&
       new Date(data.createdAt).toISOString() === data.createdAt &&
       Array.isArray(data.files) &&
       data.files.length <= 256,
   );
+  const seen = new Set<string>();
+  for (const entry of data.files) {
+    check(
+      table(entry) &&
+        Object.keys(entry).length === 5 &&
+        table(entry.target) &&
+        Object.keys(entry.target).length === 4,
+    );
+    const { target, binding, original, before, after } = entry;
+    validateTarget(target);
+    check(typeof binding === 'string' && idPattern.test(binding) && !seen.has(binding));
+    seen.add(binding);
+    check(
+      (original === null ||
+        (typeof original === 'string' && Buffer.byteLength(original) <= 1048576)) &&
+        checksum(original) === before &&
+        (after === null || (typeof after === 'string' && idPattern.test(after))),
+      'Backup checksum mismatch.',
+    );
+  }
   return data;
+}
+export function privateMode(file: string) {
+  const stat = lstatSync(file);
+  return (
+    process.platform === 'win32' || (stat.uid === process.getuid?.() && (stat.mode & 0o077) === 0)
+  );
 }
 export function backups(ctx: Context) {
   if (!lstatSync(ctx.data, { throwIfNoEntry: false })) return [];
@@ -106,19 +143,13 @@ export function manualBackup(ctx: Context, version: string) {
 export function reverse(ctx: Context, id: string) {
   const data = snapshot(ctx, id);
   const seen = new Set<string>();
-  return data.files.map(({ target, binding, original, before, after }) => {
+  return data.files.map(({ target, binding, original, after }) => {
     const file = destination(ctx, target);
     check(
       digest(file) === binding && !seen.has(fold(file)),
       'Backup belongs to another destination.',
     );
     seen.add(fold(file));
-    check(
-      (original === null || typeof original === 'string') &&
-        checksum(original) === before &&
-        (after === null || idPattern.test(after)),
-      'Backup checksum mismatch.',
-    );
     const current = read(file);
     return {
       target: targetOf(target),

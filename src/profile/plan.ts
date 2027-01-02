@@ -1,14 +1,14 @@
 import { join } from 'node:path';
-import { lstatSync } from 'node:fs';
+import { lstatSync, unlinkSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { searchDirectories } from '../adapters/paths.js';
 import { inventory } from '../inventory/index.js';
 import { manifest } from './export.js';
 import { configuration, definition, nativeDefinition } from './config.js';
-import { check, type Entry, type Profile, type Target } from './model.js';
-import { destination, fold, read, type Context } from './paths.js';
-import { digest, targetOf, type Change, commit } from './storage.js';
-import { save, reverse } from './backup.js';
+import { check, ProfileError, type Entry, type Profile, type Target } from './model.js';
+import { destination, fold, read, guard, type Context } from './paths.js';
+import { digest, targetOf, type Change, commit, publish, syncParent, identity } from './storage.js';
+import { save, reverse, snapshot } from './backup.js';
 
 type Status =
   | 'missing'
@@ -50,7 +50,12 @@ function plan(ctx: Context, source: string, rows: Row[], changes: Change[], warn
     JSON.stringify([
       source,
       rows,
-      changes.map((c) => [destination(ctx, c.target), c.before, c.after]),
+      changes.map((c) => [
+        destination(ctx, c.target),
+        identity(destination(ctx, c.target)),
+        c.before,
+        c.after,
+      ]),
       warnings,
     ]),
   ).slice(0, 24);
@@ -188,8 +193,7 @@ export function compare(ctx: Context, p: Profile) {
       rows.push(row(entry, entry.name, 'local-only'));
   }
   if (p.os !== process.platform) warnings.push('Review platform compatibility.');
-  if (p.requiredEnv.length)
-    warnings.push('Configure environment variables manually: ' + p.requiredEnv.join(', '));
+  if (p.requiredEnv.length) warnings.push('Configure required environment variables manually.');
   return plan(ctx, JSON.stringify(p), rows, [...changes.values()], [...new Set(warnings)]);
 }
 
@@ -231,8 +235,26 @@ export function execute(
     'Review the current preview and pass --approve <plan-id>.',
   );
   check(!report.active || options.approveActive, 'Review active files and pass --approve-active.');
+  const marker = join(ctx.data, 'active.lock');
+  check(!guard(marker), 'Active or interrupted operation. See docs/recovery.md.');
   const backupId = save(ctx, changes, operation);
+  syncParent(marker);
+  // The exclusive marker remains after interruption. Its ID identifies the durable undo record.
+  publish(marker, backupId);
+  syncParent(marker);
+  function verify() {
+    check(read(marker, 64) === backupId, 'Operation marker changed.');
+  }
+  verify();
   check(recalculate().report.approval === report.approval, 'Plan changed. Review a new preview.');
-  commit(ctx, changes, backupId);
+  snapshot(ctx, backupId);
+  commit(ctx, changes, backupId, verify);
+  try {
+    verify();
+    unlinkSync(marker);
+    syncParent(marker);
+  } catch {
+    throw new ProfileError('Files written. Verify operation state and backup ' + backupId + '.');
+  }
   return { ...report, backupId, applied: true };
 }
