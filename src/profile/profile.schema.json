@@ -1,0 +1,208 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PortHarness portable profile v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "portharnessVersion",
+    "createdAt",
+    "os",
+    "agents",
+    "scopes",
+    "components",
+    "requiredEnv",
+    "warnings",
+    "excluded"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "portharnessVersion": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[a-z]+\\.[0-9]+)?$"
+    },
+    "createdAt": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 24,
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+    },
+    "os": {
+      "enum": ["win32", "linux", "darwin"]
+    },
+    "agents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "version"],
+        "properties": {
+          "id": {
+            "enum": ["claude", "codex"]
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[a-z]+\\.[0-9]+)?$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "maxItems": 2,
+      "minItems": 1
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "enum": ["user", "project"]
+      },
+      "maxItems": 2,
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "components": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "agent", "scope", "path", "name"],
+        "properties": {
+          "kind": {
+            "enum": ["skills", "instructions", "mcp"]
+          },
+          "agent": {
+            "enum": ["claude", "codex"]
+          },
+          "scope": {
+            "enum": ["user", "project"]
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "pattern": "^(project|config|state|skills)/[^\\\\:]+$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 131072
+          },
+          "definition": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["transport"],
+            "properties": {
+              "transport": {
+                "enum": ["http", "stdio"]
+              },
+              "url": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "command": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "maxItems": 16
+              },
+              "env": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["key", "variable"],
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80,
+                      "pattern": "^[A-Z_][A-Z0-9_]*$"
+                    },
+                    "variable": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80,
+                      "pattern": "^[A-Z_][A-Z0-9_]*$"
+                    }
+                  }
+                },
+                "maxItems": 32
+              },
+              "bearer": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[A-Z_][A-Z0-9_]*$"
+              },
+              "enabled": {
+                "type": "boolean"
+              }
+            }
+          },
+          "manual": {
+            "enum": [
+              "metadata",
+              "unsupported",
+              "resources",
+              "policy",
+              "local",
+              "invalid",
+              "sensitive",
+              "platform",
+              "conflict"
+            ]
+          }
+        }
+      },
+      "maxItems": 256
+    },
+    "requiredEnv": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80,
+        "pattern": "^[A-Z_][A-Z0-9_]*$"
+      },
+      "maxItems": 512,
+      "uniqueItems": true
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "enum": ["partial", "excluded", "review-content", "manual"]
+      },
+      "maxItems": 4
+    },
+    "excluded": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    }
+  }
+}

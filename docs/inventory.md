@@ -77,7 +77,7 @@ At most 512 Skill candidates and 24 ancestor directories are considered. Nested 
 
 Inventory never runs commands, expands variables, connects to servers, reads authentication stores or changes files. Parsers process bounded configuration documents in memory. Only selected metadata reaches reports. Commands, arguments, URLs, environment values, header values, unrelated project data, bodies and parser errors are excluded. Names use a restricted character set and recognizable secret patterns are masked. Keep private information out of names and paths. Arbitrary text cannot reliably be classified as a secret.
 
-Cloud, managed, bundled and plugin catalogs, custom instruction fallback names and imported instructions are outside discovery. This release provides no installation, editing, synchronization, export or restoration.
+Cloud, managed, bundled and plugin catalogs, custom instruction fallback names and imported instructions are outside discovery. See [Portable Profiles](profiles.md) for the subset available for export and approved restoration.
 
 ## References
 

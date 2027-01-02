@@ -200,5 +200,17 @@ export function createTerminal(
     );
     return lines.join('\n');
   }
-  return { wordmark, info, doctor, agents, inspect, inventory };
+  function profile(version: string, section: string, lines: string[]) {
+    return [
+      header(section, version),
+      ...lines.map((line) =>
+        /^(MANUAL|CONFLICT)/.test(line)
+          ? color.yellow(line)
+          : /^(CREATE|UPDATE)/.test(line)
+            ? color.cyan(line)
+            : line,
+      ),
+    ].join('\n');
+  }
+  return { wordmark, info, doctor, agents, inspect, inventory, profile };
 }

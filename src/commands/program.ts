@@ -1,3 +1,4 @@
+import { registerProfiles, profileError } from './profiles.js';
 import { registerInventory } from './inventory.js';
 import { Command, CommanderError } from 'commander';
 import { discoverAgent, discoverAgents } from '../adapters/agents.js';
@@ -69,10 +70,12 @@ export function createProgram(manifest: Manifest, report: (text: string, status:
     });
 
   registerInventory(program, manifest.version, report, terminal.inventory);
+  registerProfiles(program, manifest.version, report, terminal);
   return program;
 }
 
 const usageErrors = new Map([
+  ['cli.apply', 'Choose either --apply or --dry-run.'],
   ['commander.invalidArgument', 'Use --agent claude or codex and --scope user or project.'],
   ['commander.optionMissingArgument', 'Supply a value for the filter.'],
   ['inventory.ambiguous', 'Ambiguous name. Narrow the list with --agent and --scope.'],
@@ -81,7 +84,7 @@ const usageErrors = new Map([
   ['commander.unknownCommand', 'Unknown command. Check the command name.'],
   ['commander.unknownOption', 'Unknown option. Use --help after a command to list its options.'],
   ['commander.excessArguments', 'Too many arguments. Check the command syntax with --help.'],
-  ['commander.missingArgument', 'Specify a name after "inspect".'],
+  ['commander.missingArgument', 'Specify the required name, file or backup ID.'],
   ['cli.agent', 'Unknown agent. Choose "claude" or "codex".'],
   ['cli.version', 'Use "portharness --version" on its own.'],
   ['cli.help', 'Use --help alone or immediately after a command.'],
@@ -116,6 +119,10 @@ export async function runCli(args: string[]): Promise<number> {
     await program.parseAsync(args.length ? args : ['--help'], { from: 'user' });
     return status;
   } catch (error) {
+    if (profileError(error)) {
+      process.stderr.write('Error: ' + profileError(error) + '\n');
+      return 1;
+    }
     if (error instanceof CommanderError) {
       if (error.exitCode === 0) return 0;
       const message = usageErrors.get(error.code) ?? 'Invalid usage.';

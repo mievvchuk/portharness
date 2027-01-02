@@ -45,6 +45,7 @@
     "url": "https://github.com/mievvchuk/portharness/issues"
   },
   "dependencies": {
+    "ajv": "8.21.0",
     "chalk": "6.0.1",
     "commander": "15.1.0",
     "smol-toml": "1.9.1",

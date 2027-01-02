@@ -20,3 +20,6 @@ coverage/
 Thumbs.db
 .vscode/
 .idea/
+
+# Portable exports can contain reviewed private text
+portharness.json

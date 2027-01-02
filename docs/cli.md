@@ -164,5 +164,4 @@ if ($code -ne 0) { exit $code }
   features. Agent versions can include a prerelease suffix. Nonstandard output can cause a warning.
 - Shell-only aliases, nonstandard Windows shims and Store launchers may be skipped. Each executable
   has three seconds to respond. Use a trusted `PATH` as described in the [architecture](architecture.md).
-- Diagnostics are read-only. Automatic repairs, environment management and
-  backups are outside this phase.
+- Diagnostics are read-only. See [Portable Profiles](profiles.md) for export, validation, diff, restore, backup and rollback behavior.

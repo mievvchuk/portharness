@@ -6,7 +6,7 @@ PortHarness checks your development environment and discovers Claude Code and Op
 Use `agents` to see which CLIs respond to a version check. Use `agents inspect` to locate settings
 and instruction files without opening them.
 
-Phase 05 inventories local Skills, MCP server definitions and instruction files. Installation, editing, backups, export and restoration remain outside this release. The npm package is private and unpublished.
+Phase 06 adds portable profiles, environment comparison, approved restoration and private backups. The npm package is private and unpublished.
 
 ## Run locally
 
@@ -46,6 +46,27 @@ macOS Terminal, Windows PowerShell 5.1 and PowerShell 7. For a local executable 
 | `portharness mcp list`              | List configured MCP servers.                                                 |
 | `portharness mcp inspect <name>`    | Show safe transport and authentication indicators.                           |
 | `portharness instructions list`     | Locate instruction files without reading their contents.                     |
+
+## Portable Profiles
+
+Export the supported parts of an environment from one project and preview the changes in another. Use a separate filename for each export. Existing profiles are never overwritten.
+
+```sh
+portharness export
+portharness export --include-instructions --include-skills --output reviewed.json
+portharness profile validate reviewed.json
+portharness diff reviewed.json --json
+portharness restore reviewed.json --dry-run
+portharness restore reviewed.json --apply --approve PLAN_ID --approve-active
+portharness backup
+portharness backup list
+portharness rollback BACKUP_ID
+portharness rollback BACKUP_ID --apply --approve PLAN_ID --approve-active
+```
+
+Replace the placeholders with IDs from your own preview or backup list. Restore and rollback default to a read-only plan. Review every proposed change before applying. Skills and MCP changes require separate active approval. Automatic snapshots protect affected files. Conflicting changes block application.
+
+Default exports include metadata and supported declarative MCP settings. Review free text before opting in. Even reviewed text can contain secrets. Set required environment variables separately. Never share local backups. See the [migration, security and recovery guide](docs/profiles.md), [JSON Schema](src/profile/profile.schema.json) and [synthetic example](examples/profile.v1.json).
 
 ### Inspect a local project
 
@@ -141,7 +162,7 @@ See the [JSON examples and field reference](docs/cli.md) for diagnostics and how
 Node.js compatibility is required by `doctor`. The OS and architecture are informational.
 npm, Git, Python and both agents are optional. Their version checks use the local `PATH`, so run diagnostics
 with trusted tool installations. Some aliases and custom wrappers cannot be detected. PortHarness
-does not install tools, change configuration, collect credentials or send telemetry.
+does not install tools or send telemetry. Restore and rollback require explicit approval before changing configuration. Private backups may contain existing credentials.
 
 See the [architecture](docs/architecture.md) and [development workflow](docs/development.md).
 

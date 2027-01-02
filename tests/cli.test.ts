@@ -60,6 +60,12 @@ describe('CLI commands', () => {
       'skills',
       'mcp',
       'instructions',
+      'export',
+      'profile',
+      'backup',
+      'diff',
+      'restore',
+      'rollback',
     ]);
     for (const command of program.commands) {
       if (command.commands.length && command.name() !== 'agents') continue;

@@ -1,6 +1,6 @@
 # Architecture
 
-PortHarness is a strict TypeScript CLI compiled to Node.js ESM. Phase 05 adds local inventory to diagnostics and agent discovery. Environment management is outside the current scope.
+PortHarness is a strict TypeScript CLI compiled to Node.js ESM. Phase 06 adds portable profiles and local recovery to diagnostics and inventory.
 
 ## Command flow
 
@@ -30,6 +30,8 @@ PortHarness is a strict TypeScript CLI compiled to Node.js ESM. Phase 05 adds lo
 
 8. `src/commands/inventory.ts` registers the six inventory commands. `src/inventory/index.ts` combines typed records from project traversal, instruction presence checks, Skill metadata and MCP definitions. The filesystem adapter checks links and bounds reads. Only allowlisted fields enter the shared [inventory model](inventory.md). This path does not call version probes.
 
+9. `src/commands/profiles.ts` registers profile commands. `src/profile/export.ts` converts inventory items to a separate portable model. Ajv validates the bundled schema in `validate.ts`. Semantic validation and `paths.ts` constrain destinations. `config.ts` normalizes JSON and TOML. `plan.ts` separates public rows from private writes. `backup.ts` stores recovery data and `storage.ts` publishes changes. See [Portable Profiles](profiles.md).
+
 See the [CLI contract](cli.md) for examples, fields, limitations and exit semantics.
 
 ## Build and dependencies
@@ -55,8 +57,7 @@ on version 22 to avoid relying on newer APIs. Tools are pinned in the committed 
   npm runs offline with update notifications and logging disabled and its user config redirected
   to the null device.
 - Only recognized version strings enter reports. The adapter discards raw output and
-  exception details. [Agent discovery](agents.md) redacts paths by default. PortHarness does not scan personal files, transmit data, write configuration
-  or attempt to repair the environment.
+  exception details. [Agent discovery](agents.md) redacts paths by default. Diagnostics and inventory remain read-only. Approved restore and rollback operations can write supported files. Private backups remain local.
 
 ## References
 

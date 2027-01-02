@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "portharnessVersion": "0.1.0",
+  "createdAt": "2026-01-01T00:00:00.000Z",
+  "os": "linux",
+  "agents": [
+    {
+      "id": "claude",
+      "version": null
+    },
+    {
+      "id": "codex",
+      "version": null
+    }
+  ],
+  "scopes": ["user", "project"],
+  "components": [
+    {
+      "agent": "claude",
+      "scope": "project",
+      "kind": "skills",
+      "name": "review",
+      "path": "project/.claude/skills/review/SKILL.md",
+      "content": "---\nname: review\ndescription: Review a synthetic change\n---\nSummarize test coverage.\n"
+    },
+    {
+      "agent": "codex",
+      "scope": "project",
+      "kind": "instructions",
+      "name": "AGENTS.md",
+      "path": "project/AGENTS.md",
+      "content": "Run the project tests before submitting changes.\n"
+    },
+    {
+      "agent": "codex",
+      "scope": "user",
+      "kind": "mcp",
+      "name": "docs",
+      "path": "config/config.toml",
+      "definition": {
+        "transport": "http",
+        "url": "https://example.org/mcp",
+        "bearer": "DOCS_ACCESS_TOKEN",
+        "enabled": false
+      }
+    }
+  ],
+  "requiredEnv": ["DOCS_ACCESS_TOKEN"],
+  "warnings": ["review-content"],
+  "excluded": 0
+}
