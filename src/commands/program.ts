@@ -1,3 +1,4 @@
+import { registerInventory } from './inventory.js';
 import { Command, CommanderError } from 'commander';
 import { discoverAgent, discoverAgents } from '../adapters/agents.js';
 import { agents, overview } from '../core/agents.js';
@@ -67,14 +68,20 @@ export function createProgram(manifest: Manifest, report: (text: string, status:
       );
     });
 
+  registerInventory(program, manifest.version, report, terminal.inventory);
   return program;
 }
 
 const usageErrors = new Map([
-  ['commander.unknownCommand', 'Unknown command. Choose "doctor", "info" or "agents".'],
+  ['commander.invalidArgument', 'Use --agent claude or codex and --scope user or project.'],
+  ['commander.optionMissingArgument', 'Supply a value for the filter.'],
+  ['inventory.ambiguous', 'Ambiguous name. Narrow the list with --agent and --scope.'],
+  ['inventory.missing', 'Unknown name. Check the filtered list.'],
+  ['inventory.incomplete', 'Name not found in partial inventory. Review list warnings.'],
+  ['commander.unknownCommand', 'Unknown command. Check the command name.'],
   ['commander.unknownOption', 'Unknown option. Use --help after a command to list its options.'],
   ['commander.excessArguments', 'Too many arguments. Check the command syntax with --help.'],
-  ['commander.missingArgument', 'Specify "claude" or "codex" after "agents inspect".'],
+  ['commander.missingArgument', 'Specify a name after "inspect".'],
   ['cli.agent', 'Unknown agent. Choose "claude" or "codex".'],
   ['cli.version', 'Use "portharness --version" on its own.'],
   ['cli.help', 'Use --help alone or immediately after a command.'],

@@ -1,15 +1,16 @@
-import { existsSync, lstatSync, realpathSync } from 'node:fs';
+import { lstatSync, realpathSync } from 'node:fs';
 import { dirname, join, posix, win32 } from 'node:path';
 
 // Only check ancestor markers. Do not invoke Git or enumerate any directories.
 export function projectRoot(cwd: string) {
   for (let dir = cwd; dirname(dir) !== dir; dir = dirname(dir)) {
     const marker = join(dir, '.git');
-    if (!existsSync(marker)) continue;
+    const info = lstatSync(marker, { throwIfNoEntry: false });
+    if (!info) continue;
     // Empty placeholder directories are not repositories. Worktrees use a .git file.
     if (
-      existsSync(join(marker, 'HEAD')) ||
-      lstatSync(marker, { throwIfNoEntry: false })?.isFile()
+      info.isFile() ||
+      (info.isDirectory() && lstatSync(join(marker, 'HEAD'), { throwIfNoEntry: false })?.isFile())
     ) {
       return dir;
     }

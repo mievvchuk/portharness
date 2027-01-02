@@ -52,8 +52,17 @@ describe('CLI commands', () => {
     const program = createProgram(manifest, vi.fn());
     expect(program.name()).toBe('portharness');
     expect(program.version()).toBe(manifest.version);
-    expect(program.commands.map((command) => command.name())).toEqual(['doctor', 'info', 'agents']);
+    expect(program.commands.map((command) => command.name())).toEqual([
+      'doctor',
+      'info',
+      'agents',
+      'list',
+      'skills',
+      'mcp',
+      'instructions',
+    ]);
     for (const command of program.commands) {
+      if (command.commands.length && command.name() !== 'agents') continue;
       expect(command.helpInformation()).toContain('--json');
     }
   });

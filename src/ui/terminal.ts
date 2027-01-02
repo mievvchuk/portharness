@@ -1,3 +1,4 @@
+import type { Inventory } from '../inventory/index.js';
 import chalk, { Chalk } from 'chalk';
 import type { DoctorReport, Check } from '../core/doctor.js';
 import {
@@ -133,5 +134,71 @@ export function createTerminal(
     ].join('\n');
   }
 
-  return { wordmark, info, doctor, agents, inspect };
+  function inventory({ version, agents, counts, items, warnings, complete }: Inventory) {
+    const lines = [
+      header('Inventory', version),
+      color.dim('Supported agents  ' + agents.map((agent) => agent.name).join(' / ')),
+    ];
+    const state = (value: boolean | null) =>
+      value === null ? 'unspecified' : value ? 'yes' : 'no';
+    for (const agent of agents) {
+      if (!items.some((item) => item.agent === agent.id)) continue;
+      lines.push('', color.bold.cyan(agent.name));
+      for (const kind of ['skills', 'mcp', 'instructions']) {
+        const group = items.filter((item) => item.agent === agent.id && item.kind === kind);
+        if (!group.length) continue;
+        lines.push(
+          color.bold(
+            kind === 'mcp'
+              ? 'Configured MCP servers'
+              : kind === 'skills'
+                ? 'Skills'
+                : 'Instruction files',
+          ),
+        );
+        const width = Math.max(...group.map((item) => item.name.length));
+        for (const item of group) {
+          const mark = item.valid && !item.conflict ? indicators.passed : indicators.warning;
+          const scope = item.kind === 'mcp' && item.local ? 'local' : item.scope;
+          const status = [!item.valid ? 'invalid' : '', item.conflict ? 'conflict' : '']
+            .filter(Boolean)
+            .join(' ');
+          const details =
+            item.kind === 'mcp'
+              ? [
+                  item.transport,
+                  'enabled ' + state(item.enabled),
+                  'auth fields ' + state(item.authConfigured),
+                ]
+              : item.kind === 'skills'
+                ? [
+                    'scripts ' + state(item.scripts),
+                    'resources ' + state(item.resources),
+                    'model invocation ' + state(item.modelInvocable),
+                    'user invocation ' + state(item.userInvocable),
+                  ]
+                : [];
+          const row = mark + '  ' + scope.padEnd(7) + '  ' + item.name.padEnd(width);
+          lines.push(row.trimEnd() + (status ? '  ' + status : ''));
+          if (details.length)
+            lines.push('  ' + details.join((process.stdout.columns ?? 100) < 80 ? '\n  ' : ' / '));
+          lines.push('  ' + color.dim(item.path));
+        }
+      }
+    }
+    if (!items.length) lines.push(complete ? 'No entries found.' : 'No entries confirmed.');
+    for (const message of warnings) lines.push(indicators.warning + ' ' + message);
+    lines.push(
+      color.bold(
+        [
+          counts.user + ' user',
+          counts.project + ' project',
+          counts.conflicts + ' conflicting',
+          complete ? 'Complete' : 'Partial',
+        ].join(' / '),
+      ),
+    );
+    return lines.join('\n');
+  }
+  return { wordmark, info, doctor, agents, inspect, inventory };
 }

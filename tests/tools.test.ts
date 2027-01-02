@@ -15,7 +15,7 @@ const { execute, stat, access } = vi.hoisted(() => ({
 vi.mock('node:fs', async (original) => ({
   ...(await original<typeof import('node:fs')>()),
   statSync: stat,
-  lstatSync: stat,
+  lstatSync: (file: string) => (file.endsWith('.git') ? undefined : stat(file)),
   readFileSync: () => JSON.stringify({ name: 'npm', bin: { npm: 'bin/npm-cli.js' } }),
   realpathSync: (path: string) => path,
   accessSync: access,
