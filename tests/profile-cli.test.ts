@@ -19,7 +19,7 @@ afterEach(() => {
   if (fixture.dir) rmSync(fixture.dir, { recursive: true, force: true });
 });
 it('distinguishes preview, confirmation, application, drift and safe validation errors', async () => {
-  fixture.dir = realpathSync(mkdtempSync(join(tmpdir(), 'ph-actions-')));
+  fixture.dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'ph-actions-')));
   const { project } = context();
   const path = join(project, 'review.json');
   const target = join(project, 'AGENTS.md');

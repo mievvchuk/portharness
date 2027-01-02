@@ -17,7 +17,7 @@ import { expect, it } from 'vitest';
 
 const entry = fileURLToPath(new URL('../src/index.ts', import.meta.url));
 it('migrates a reviewed project through the CLI and reverses exactly the approved changes', () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'ph-migrate-')));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'ph-migrate-')));
   const src = join(root, 'source'),
     dst = join(root, 'new tree Ω');
   const profile = join(root, 'sample.json');

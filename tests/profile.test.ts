@@ -53,7 +53,7 @@ function put(path: string, text: string) {
   writeFileSync(path, text);
 }
 beforeEach(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'ph-profile-')));
+  root = realpathSync.native(mkdtempSync(join(tmpdir(), 'ph-profile-')));
   const cwd = join(root, 'project');
   put(join(cwd, '.git'), 'gitdir: elsewhere');
   ctx = context(join(root, 'home'), cwd, {
