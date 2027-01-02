@@ -1,7 +1,6 @@
 # Architecture
 
-PortHarness is a strict TypeScript CLI compiled to Node.js ESM. Phase 04 adds agent discovery to runtime reporting
-and read-only tool checks. Environment management is outside the current scope.
+PortHarness is a strict TypeScript CLI compiled to Node.js ESM. Phase 05 adds local inventory to diagnostics and agent discovery. Environment management is outside the current scope.
 
 ## Command flow
 
@@ -29,6 +28,8 @@ and read-only tool checks. Environment management is outside the current scope.
    enables Unicode indicators on interactive terminals. Redirected output, CI and dumb terminals
    use ASCII. JSON serialization bypasses all terminal rendering.
 
+8. `src/commands/inventory.ts` registers the six inventory commands. `src/inventory/index.ts` combines typed records from project traversal, instruction presence checks, Skill metadata and MCP definitions. The filesystem adapter checks links and bounds reads. Only allowlisted fields enter the shared [inventory model](inventory.md). This path does not call version probes.
+
 See the [CLI contract](cli.md) for examples, fields, limitations and exit semantics.
 
 ## Build and dependencies
@@ -37,7 +38,7 @@ NodeNext resolution and explicit `.js` import extensions work in development and
 `tsconfig.json` checks source and tests. `tsconfig.build.json` emits only source modules and maps
 into `dist/`. The npm executable points at `dist/index.js`. The package remains private.
 
-Commander and Chalk are the only runtime dependencies. TypeScript 6.0.3 is used because the
+Commander and Chalk provide CLI parsing and rendering. Inventory uses yaml for frontmatter and smol-toml for Codex tables. TypeScript 6.0.3 is used because the
 installed typescript-eslint release supports TypeScript versions below 6.1.0. The Node types stay
 on version 22 to avoid relying on newer APIs. Tools are pinned in the committed npm lockfile.
 

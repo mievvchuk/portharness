@@ -6,8 +6,7 @@ PortHarness checks your development environment and discovers Claude Code and Op
 Use `agents` to see which CLIs respond to a version check. Use `agents inspect` to locate settings
 and instruction files without opening them.
 
-Phase 04 provides read-only discovery and diagnostics. Skills, MCP, backups, export and restoration
-remain planned work. The npm package is private and unpublished.
+Phase 05 inventories local Skills, MCP server definitions and instruction files. Installation, editing, backups, export and restoration remain outside this release. The npm package is private and unpublished.
 
 ## Run locally
 
@@ -41,6 +40,29 @@ macOS Terminal, Windows PowerShell 5.1 and PowerShell 7. For a local executable 
 | `portharness agents --json`         | Return both summaries and counts by discovery state.                         |
 | `portharness agents inspect claude` | Locate Claude Code, settings and instructions.                               |
 | `portharness agents inspect codex`  | Locate Codex CLI, settings and instructions.                                 |
+| `portharness list`                  | Summarize both agents, local components, warnings and conflicts.             |
+| `portharness skills list`           | Find Skills and check metadata.                                              |
+| `portharness skills inspect <name>` | Show one Skill and its invocation restrictions.                              |
+| `portharness mcp list`              | List configured MCP servers.                                                 |
+| `portharness mcp inspect <name>`    | Show safe transport and authentication indicators.                           |
+| `portharness instructions list`     | Locate instruction files without reading their contents.                     |
+
+### Inspect a local project
+
+Run from inside a checkout. Each inventory command accepts `--agent claude|codex`, `--scope user|project`, `--json` and `--show-paths`. Omit filters to include both agents and scopes. Substitute a name from the list when inspecting.
+
+```sh
+portharness list --json
+portharness skills list --agent claude
+portharness skills inspect review --scope project
+portharness mcp list --scope user
+portharness mcp inspect docs --agent codex --json
+portharness instructions list --show-paths
+```
+
+Discovery covers Claude Code's `~/.claude`, `~/.claude.json`, project `.claude` and `.mcp.json`, and Codex's user and project `.agents/skills` and `.codex` locations. Absolute `CLAUDE_CONFIG_DIR` and `CODEX_HOME` overrides are supported. Inventory reads bounded metadata without running agents, scripts or servers. Configured servers may be disabled, disconnected or unauthenticated. Review `complete` before treating zero entries as an empty environment. Absolute paths may identify you.
+
+See [inventory locations, JSON example, limits and unsupported sources](docs/inventory.md).
 
 ### Discover agents
 

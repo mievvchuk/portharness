@@ -8,6 +8,8 @@ A completed JSON report is a single UTF-8 object followed by a newline on stdout
 below are formatted for readability. Use field names and status values for automation. Display
 names, messages and resolutions are intended for people and may change.
 
+For `list`, `skills`, `mcp` and `instructions`, see the [inventory contract](inventory.md).
+
 For `agents` and `agents inspect`, see the [discovery states, metadata and JSON examples](agents.md).
 Both forms support `--json`. Only `inspect` supports `--show-paths`.
 
